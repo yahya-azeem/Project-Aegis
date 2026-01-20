@@ -1,0 +1,178 @@
+# Project Aegis - Git Ignore File
+
+# Environment files
+.env
+.env.local
+.env.production
+.env.staging
+
+# Data directories
+data/
+logs/
+reports/
+backups/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Virtual environments
+venv/
+env/
+ENV/
+.venv/
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Docker
+.dockerignore
+
+# Temporary files
+*.tmp
+*.temp
+*.log
+*.pid
+*.seed
+*.pid.lock
+
+# Security scan results
+security-scan.json
+.bandit
+
+# Coverage reports
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Documentation builds
+docs/_build/
+docs/_static/
+docs/_templates/
+
+# Database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Neo4j
+neo4j/data/
+neo4j/logs/
+neo4j/plugins/
+
+# Redis
+redis/data/
+redis/dump.rdb
+
+# Qdrant
+qdrant/storage/
+
+# n8n
+n8n/data/
+n8n/.n8n/
+
+# Scan results
+scans/
+scan-results/
+*.xml
+*.json
+*.nmap
+*.gnmap
+
+# Credential files
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+id_rsa*
+known_hosts
+
+# Sensitive configuration
+config/secrets/
+config/credentials/
+config/ssh/
+
+# Backup files
+*.bak
+*.backup
+*.old
+
+# Archive files
+*.tar
+*.tar.gz
+*.zip
+*.rar
+
+# Node modules (if any)
+node_modules/
+
+# Jupyter notebook checkpoints
+.ipynb_checkpoints/
+
+# Local development files
+.local/
+.cache/
+
+# Profiling results
+*.prof
+
+# Test artifacts
+test-results/
+.tox/
+
+# Build artifacts
+build/
+dist/
+
+# Kubernetes manifests (if used)
+k8s/secrets/
+*.kubeconfig
+
+# Terraform state (if used)
+.terraform/
+*.tfstate
+*.tfstate.*
+.terraform.lock.hcl
+
+# Ansible vault files (if used)
+*.vault
+*.vault-password
+
+# Custom ignore patterns
+*.custom_ignore

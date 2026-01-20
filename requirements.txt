@@ -1,0 +1,94 @@
+# Project Aegis Python Dependencies
+# Core dependencies for MCP server and utilities
+
+# Web framework
+fastapi==0.109.0
+uvicorn==0.27.0
+
+# Data validation and processing
+pydantic==2.5.3
+xmltodict==0.13.0
+jsonschema==4.21.1
+
+# Database clients
+redis==5.0.1
+neo4j==5.15.0
+qdrant-client==1.7.0
+
+# System utilities
+psutil==5.9.8
+python-dotenv==1.0.0
+
+# Google AI SDK
+google-generativeai==0.3.0
+
+# HTTP client
+requests==2.31.0
+aiohttp==3.9.1
+
+# XML processing
+lxml==5.1.0
+
+# Security tools integration
+paramiko==3.4.0
+scapy==2.5.0
+
+# Testing (optional)
+pytest==7.4.4
+pytest-asyncio==0.23.3
+pytest-cov==4.1.0
+
+# Development tools (optional)
+black==23.12.1
+flake8==7.0.0
+bandit==1.7.6
+mypy==1.8.0
+
+# Documentation (optional)
+sphinx==7.2.6
+sphinx-rtd-theme==2.0.0
+
+# Logging
+structlog==23.2.0
+
+# Date/time handling
+python-dateutil==2.8.2
+pytz==2023.3
+
+# UUID generation
+uuid==1.30
+
+# Path handling
+pathlib2==2.3.7; python_version < "3.4"
+
+# Type hints
+typing-extensions==4.9.0
+
+# Async support
+asyncio==3.4.3; python_version < "3.7"
+
+# Configuration management
+pyyaml==6.0.1
+
+# Network utilities
+netaddr==0.10.1
+ipaddress==1.0.23; python_version < "3.3"
+
+# Cryptography
+cryptography==41.0.7
+
+# File handling
+python-magic==0.4.27
+
+# CLI utilities
+click==8.1.7
+typer==0.9.0
+
+# Monitoring and metrics
+prometheus-client==0.19.0
+
+# Optional: Jupyter for analysis
+jupyter==1.0.0
+pandas==2.1.4
+matplotlib==3.8.2
+seaborn==0.13.1
