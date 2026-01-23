@@ -1,7 +1,7 @@
-"""
+
 Gemini Client - Reverse engineered client for Google Gemini web interface
 Integrated with Project Aegis for API-free Gemini access
-"""
+
 
 import asyncio
 import json
@@ -42,10 +42,14 @@ class GeminiClient:
         if stream:
             return self._generate_content_stream_simulated(prompt, model, temperature, max_tokens)
         else:
-            full_response = ""
-            async for chunk in self._generate_content_stream_simulated(prompt, model, temperature, max_tokens):
-                full_response += chunk
-            return full_response
+            return await self._generate_content_simulated(prompt, model, temperature, max_tokens)
+
+    async def _generate_content_simulated(self, prompt: str, model: str, temperature: float, max_tokens: Optional[int]) -> str:
+        """Generate content using simulation mode"""
+        full_response = ""
+        async for chunk in self._generate_content_stream_simulated(prompt, model, temperature, max_tokens):
+            full_response += chunk
+        return full_response
 
     async def _generate_content_stream_simulated(self, prompt: str, model: str, temperature: float, max_tokens: Optional[int]) -> AsyncGenerator[str, None]:
         """Simulated streaming response"""

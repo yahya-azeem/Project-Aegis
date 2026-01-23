@@ -1,4 +1,3 @@
-
 """
 Gemini4Free - Reverse Proxy Server for Gemini AI
 Integrated with Project Aegis for API-free Gemini access
@@ -285,9 +284,10 @@ async def chat_completions(
                 media_type="text/event-stream"
             )
         else:
-            response_text = await client.generate_content(
+            response_text = client.generate_content(
                 prompt, request.model, False, request.temperature, request.max_tokens
             )
+            
             if asyncio.iscoroutine(response_text):
                 response_text = await response_text
 
