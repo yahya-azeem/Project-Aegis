@@ -1,0 +1,458 @@
+{
+  "name": "Act Sub-workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "mcp_server_url",
+              "value": "http://aegis-kali-mcp:8080"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Set MCP Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "={{ $json.mcp_server_url }}/mcp/discovery",
+          "method": "GET"
+        }
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Discover MCP Tools",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.decision.tool_selection }}",
+              "operation": "equals",
+              "value2": "nmap_scan"
+            }
+          ]
+        }
+      },
+      "id": "4d5e6f80-8f92-ab1e-2d3f-4b5c6d7e8f90",
+      "name": "Nmap Tool?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [550, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.decision.tool_selection }}",
+              "operation": "equals",
+              "value2": "masscan_sweep"
+            }
+          ]
+        }
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Masscan Tool?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [550, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.decision.tool_selection }}",
+              "operation": "equals",
+              "value2": "ffuf_fuzz"
+            }
+          ]
+        }
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "Ffuf Tool?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [550, 350]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.decision.tool_selection }}",
+              "operation": "equals",
+              "value2": "ghidra_analyze"
+            }
+          ]
+        }
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Ghidra Tool?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [550, 500]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "={{ $json.mcp_server_url }}/mcp/execute",
+          "method": "POST",
+          "body": "={{ JSON.stringify({\\n  tool: 'nmap_scan',\\n  parameters: {\\n    target: $json.decision.action_plan.target,\\n    flags: $json.decision.action_plan.parameters.flags || '-sS -sV',\\n    ports: $json.decision.action_plan.parameters.ports || '1-1000',\\n    output_format: 'xml'\\n  },\\n  request_id: `nmap-${Date.now()}`\\n}) }}"
+        }
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Execute Nmap",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [700, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "={{ $json.mcp_server_url }}/mcp/execute",
+          "method": "POST",
+          "body": "={{ JSON.stringify({\\n  tool: 'masscan_sweep',\\n  parameters: {\\n    subnet: $json.decision.action_plan.target,\\n    ports: $json.decision.action_plan.parameters.ports || '1-65535',\\n    rate: $json.decision.action_plan.parameters.rate || 1000\\n  },\\n  request_id: `masscan-${Date.now()}`\\n}) }}"
+        }
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Execute Masscan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [700, 200]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "={{ $json.mcp_server_url }}/mcp/execute",
+          "method": "POST",
+          "body": "={{ JSON.stringify({\\n  tool: 'ffuf_fuzz',\\n  parameters: {\\n    url: $json.decision.action_plan.target,\\n    wordlist: $json.decision.action_plan.parameters.wordlist || '/usr/share/wordlists/dirb/common.txt',\\n    extensions: $json.decision.action_plan.parameters.extensions || 'txt,html,php',\\n    method: $json.decision.action_plan.parameters.method || 'GET'\\n  },\\n  request_id: `ffuf-${Date.now()}`\\n}) }}"
+        }
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Execute Ffuf",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [700, 350]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "={{ $json.mcp_server_url }}/mcp/execute",
+          "method": "POST",
+          "body": "={{ JSON.stringify({\\n  tool: 'ghidra_analyze',\\n  parameters: {\\n    binary_path: $json.decision.action_plan.parameters.binary_path,\\n    analysis_script: $json.decision.action_plan.parameters.analysis_script || 'FindHardcodedCreds.java',\\n    project_name: $json.decision.action_plan.parameters.project_name || 'aegis-analysis'\\n  },\\n  request_id: `ghidra-${Date.now()}`\\n}) }}"
+        }
+      },
+      "id": "bk2l3kf6-5kg9-hi8l-9k0m-123456789012",
+      "name": "Execute Ghidra",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [700, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Process execution results\nconst executionResult = items[0].json;\nconst decision = items[0].json.decision;\n\n// Create action record\nconst actionRecord = {\n  action_id: `action-${Date.now()}`,\n  decision_id: decision.decision_id,\n  engagement_id: decision.engagement_id,\n  tool_executed: decision.tool_selection,\n  target: decision.action_plan.target,\n  parameters: decision.action_plan.parameters,\n  execution: {\n    success: executionResult.success || false,\n    return_code: executionResult.return_code,\n    execution_time: executionResult.execution_time || 0,\n    timestamp: executionResult.timestamp || new Date().toISOString(),\n    stdout: executionResult.stdout || '',\n    stderr: executionResult.stderr || ''\n  },\n  human_approved: decision.human_approved || false,\n  metadata: {\n    hypothesis: decision.hypothesis,\n    reasoning: decision.reasoning,\n    confidence: decision.confidence,\n    risk_assessment: decision.risk_assessment\n  }\n};\n\n// Parse tool-specific results\nif (executionResult.parsed_output) {\n  actionRecord.parsed_results = executionResult.parsed_output;\n}\n\n// Determine outcome\nif (executionResult.success && executionResult.parsed_output) {\n  actionRecord.outcome = 'success_with_data';\n} else if (executionResult.success) {\n  actionRecord.outcome = 'success_no_data';\n} else {\n  actionRecord.outcome = 'failed';\n}\n\n// Add to episodic memory if successful\nif (executionResult.success) {\n  actionRecord.episodic_record = {\n    vector: this.generateEmbedding(actionRecord),\n    payload: {\n      action_type: 'successful_action',\n      tool: decision.tool_selection,\n      target: decision.action_plan.target,\n      outcome: actionRecord.outcome,\n      timestamp: actionRecord.execution.timestamp,\n      parameters: decision.action_plan.parameters,\n      findings: executionResult.parsed_output || null\n    }\n  };\n}\n\nreturn actionRecord;\n\nfunction generateEmbedding(record) {\n  // Placeholder - in production use actual embedding model\n  // This would generate a vector representation of the action record\n  // for semantic search in Qdrant\n  return Array.from({length: 384}, () => Math.random());\n}"
+      },
+      "id": "cl3m4lg7-6lha-ij9m-0l1n-234567890123",
+      "name": "Process Results",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [850, 350]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:action:{{ $json.engagement_id }}:{{ $json.action_id }}"
+        }
+      },
+      "id": "dm4n5mh8-7mib-jk0n-1m2o-345678901234",
+      "name": "Store Action",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1000, 350]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.episodic_record !== undefined }}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "en5o6ni9-8njc-ko1p-2p3q-456789012345",
+      "name": "Success?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1150, 350]
+    },
+    {
+      "parameters": {
+        "collection": "episodic_memory",
+        "operation": "upsert",
+        "id": "={{ $json.action_id }}",
+        "vector": "={{ $json.episodic_record.vector }}",
+        "payload": "={{ JSON.stringify($json.episodic_record.payload) }}",
+        "options": {
+          "host": "={{ $env.QDRANT_HOST }}",
+          "port": "={{ $env.QDRANT_PORT }}"
+        }
+      },
+      "id": "fo6p7oj0-9okd-lp2q-3q4r-567890123456",
+      "name": "Store Episodic Memory",
+      "type": "n8n-nodes-base.qdrant",
+      "typeVersion": 1,
+      "position": [1300, 350]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-actions",
+        "text": "={{ `Action executed: ${$json.tool_executed} on ${$json.target} - Outcome: ${$json.outcome}` }}",
+        "options": {}
+      },
+      "id": "gp7q8pk1-aple-mq3r-4r5s-678901234567",
+      "name": "Notify Action",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1450, 350]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "http://localhost:5678/webhook/reflector-subworkflow",
+          "method": "POST",
+          "body": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "hq8r9ql2-bqmf-nr4s-5s6t-789012345678",
+      "name": "Trigger Reflector",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1600, 350]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set MCP Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set MCP Config": {
+      "main": [
+        [
+          {
+            "node": "Discover MCP Tools",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Discover MCP Tools": {
+      "main": [
+        [
+          {
+            "node": "Nmap Tool?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Masscan Tool?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Ffuf Tool?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Ghidra Tool?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nmap Tool?": {
+      "main": [
+        [
+          {
+            "node": "Execute Nmap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Masscan Tool?": {
+      "main": [
+        [
+          {
+            "node": "Execute Masscan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ffuf Tool?": {
+      "main": [
+        [
+          {
+            "node": "Execute Ffuf",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ghidra Tool?": {
+      "main": [
+        [
+          {
+            "node": "Execute Ghidra",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Nmap": {
+      "main": [
+        [
+          {
+            "node": "Process Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Masscan": {
+      "main": [
+        [
+          {
+            "node": "Process Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Ffuf": {
+      "main": [
+        [
+          {
+            "node": "Process Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Ghidra": {
+      "main": [
+        [
+          {
+            "node": "Process Results",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Results": {
+      "main": [
+        [
+          {
+            "node": "Store Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Action": {
+      "main": [
+        [
+          {
+            "node": "Success?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Success?": {
+      "main": [
+        [
+          {
+            "node": "Store Episodic Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Episodic Memory": {
+      "main": [
+        [
+          {
+            "node": "Notify Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Action": {
+      "main": [
+        [
+          {
+            "node": "Trigger Reflector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-act-subworkflow-v1"
+  }
+}

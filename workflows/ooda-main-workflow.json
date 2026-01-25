@@ -1,0 +1,324 @@
+{
+  "name": "Aegis OODA Main Loop",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "1c8c1d5b-3e2a-4b3f-b8c5-7e8f9a0b1c2d",
+      "name": "Cron Trigger",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1.1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "engagement_id",
+              "value": "aegis-engagement-001"
+            },
+            {
+              "name": "status",
+              "value": "active"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2d9e2f6c-4b3f-5c4d-a6d6-8f9a0b1c2d3e",
+      "name": "Initialize State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.status }}",
+              "operation": "equals",
+              "value2": "active"
+            }
+          ]
+        }
+      },
+      "id": "3eaf3f7d-5c50-6d5e-b7e7-9a0b1c2d3e4f",
+      "name": "Check Active",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "workflowId": "observe-subworkflow",
+        "options": {}
+      },
+      "id": "4fbd4f8e-6d61-7e6f-c8f8-0b1c2d3e4f5a",
+      "name": "Execute Observe",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [550, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "orient-subworkflow",
+        "options": {}
+      },
+      "id": "5ecf5f9f-7e72-8f70-d9f9-1c2d3e4f5a6b",
+      "name": "Execute Orient",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [700, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "decide-subworkflow",
+        "options": {}
+      },
+      "id": "6fdg6faf-8f83-9f81-eaf0-2d3e4f5a6b7c",
+      "name": "Execute Decide",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [850, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "act-subworkflow",
+        "options": {}
+      },
+      "id": "7geh7gbf-9f94-af92-fbf1-3e4f5a6b7c8d",
+      "name": "Execute Act",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1000, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "reflector-subworkflow",
+        "options": {}
+      },
+      "id": "8hfi8hcf-af05-bfa3-gcg2-4f5a6b7c8d9e",
+      "name": "Execute Reflector",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1150, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.reflector_approved }}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "9igj9idg-bf16-cfb4-hdh3-5a6b7c8d9eaf",
+      "name": "Reflector Check",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1300, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "cycle_complete",
+              "value": "={{ new Date().toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ajhkaje0-cg27-dgc5-iei4-6b7c8d9eafbf",
+      "name": "Update Cycle State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1450, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-logs",
+        "text": "={{ `OODA Cycle Completed: ${$json.engagement_id} at ${$json.cycle_complete}` }}",
+        "options": {}
+      },
+      "id": "bkilbkf1-dh38-ehd6-jfj5-7c8d9eafbfcd",
+      "name": "Log Completion",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1600, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $runIndex }}",
+              "operation": "lessEqual",
+              "value2": 100
+            }
+          ]
+        }
+      },
+      "id": "cljmclg2-ei49-fie7-kfk6-8d9eafbfcdde",
+      "name": "Loop Control",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1750, 50]
+    }
+  ],
+  "connections": {
+    "Cron Trigger": {
+      "main": [
+        [
+          {
+            "node": "Initialize State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize State": {
+      "main": [
+        [
+          {
+            "node": "Check Active",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Active": {
+      "main": [
+        [
+          {
+            "node": "Execute Observe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Observe": {
+      "main": [
+        [
+          {
+            "node": "Execute Orient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Orient": {
+      "main": [
+        [
+          {
+            "node": "Execute Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Decide": {
+      "main": [
+        [
+          {
+            "node": "Execute Act",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Act": {
+      "main": [
+        [
+          {
+            "node": "Execute Reflector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Reflector": {
+      "main": [
+        [
+          {
+            "node": "Reflector Check",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reflector Check": {
+      "main": [
+        [
+          {
+            "node": "Update Cycle State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Cycle State": {
+      "main": [
+        [
+          {
+            "node": "Log Completion",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log Completion": {
+      "main": [
+        [
+          {
+            "node": "Loop Control",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Control": {
+      "main": [
+        [
+          {
+            "node": "Execute Observe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-ooda-main-loop-v1"
+  }
+}

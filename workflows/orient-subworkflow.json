@@ -1,0 +1,285 @@
+{
+  "name": "Orient Sub-workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "aegis:observation:{{ $json.engagement_id }}:latest"
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Get Latest Observation",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "uri": "={{ $env.NEO4J_URI }}",
+        "authentication": "={{ { \"username\": $env.NEO4J_USER, \"password\": $env.NEO4J_PASSWORD } }}",
+        "query": "// Graph Contextualization\n// Query existing graph state for observed hosts\nWITH $observation as obs\nUNWIND obs.hosts as host\nMATCH (a:Asset {ip: host.address})\nOPTIONAL MATCH (a)-[:HOSTS]->(s:Service)\nOPTIONAL MATCH (s)-[:EXPOSES]->(v:Vulnerability)\nRETURN a as asset,\n       collect(DISTINCT s) as services,\n       collect(DISTINCT v) as vulnerabilities,\n       exists((a)-[:CONNECTS_TO]-()) as has_connections",
+        "options": {}
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Query Graph Context",
+      "type": "n8n-nodes-base.neo4j",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "collection": "cve_knowledge_base",
+        "operation": "search",
+        "vector": "={{ $json.embedding || [] }}",
+        "limit": 5,
+        "options": {
+          "host": "={{ $env.QDRANT_HOST }}",
+          "port": "={{ $env.QDRANT_PORT }}"
+        }
+      },
+      "id": "4d5e6f80-8f92-ab1e-2d3f-4b5c6d7e8f90",
+      "name": "Query CVE Knowledge",
+      "type": "n8n-nodes-base.qdrant",
+      "typeVersion": 1,
+      "position": [550, 100]
+    },
+    {
+      "parameters": {
+        "collection": "technical_manuals",
+        "operation": "search",
+        "vector": "={{ $json.embedding || [] }}",
+        "limit": 3,
+        "options": {
+          "host": "={{ $env.QDRANT_HOST }}",
+          "port": "={{ $env.QDRANT_PORT }}"
+        }
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Query Technical Manuals",
+      "type": "n8n-nodes-base.qdrant",
+      "typeVersion": 1,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "collection": "episodic_memory",
+        "operation": "search",
+        "vector": "={{ $json.embedding || [] }}",
+        "limit": 3,
+        "options": {
+          "host": "={{ $env.QDRANT_HOST }}",
+          "port": "={{ $env.QDRANT_PORT }}"
+        }
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "Query Episodic Memory",
+      "type": "n8n-nodes-base.qdrant",
+      "typeVersion": 1,
+      "position": [850, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Contextualize observation with graph and vector data\nconst observation = items[0].json;\nconst graphContext = items[1].json || {};\nconst cveKnowledge = items[2].json || {};\nconst techManuals = items[3].json || {};\nconst episodicMemory = items[4].json || {};\n\n// Build contextualized observation\nconst contextualized = {\n  ...observation,\n  context: {\n    graph: graphContext,\n    cve_knowledge: cveKnowledge,\n    technical_manuals: techManuals,\n    episodic_memory: episodicMemory\n  },\n  orientation: {\n    new_assets: [],\n    new_services: [],\n    risk_indicators: [],\n    attack_vectors: [],\n    recommendations: []\n  }\n};\n\n// Analyze hosts for new assets and risk indicators\nif (observation.hosts) {\n  observation.hosts.forEach(host => {\n    const graphHost = graphContext.find(g => g.asset.ip === host.address);\n    \n    if (!graphHost) {\n      // New asset discovered\n      contextualized.orientation.new_assets.push({\n        ip: host.address,\n        hostname: host.hostname,\n        os: host.os,\n        discovery_time: new Date().toISOString()\n      });\n    } else {\n      // Known asset - check for changes\n      const existingServices = graphHost.services || [];\n      const existingVulns = graphHost.vulnerabilities || [];\n      \n      // Check for new services\n      host.ports.forEach(port => {\n        const serviceExists = existingServices.some(s => s.port === port.port);\n        if (!serviceExists && port.state === 'open') {\n          contextualized.orientation.new_services.push({\n            host: host.address,\n            port: port.port,\n            service: port.service,\n            discovery_time: new Date().toISOString()\n          });\n        }\n      });\n      \n      // Risk indicators\n      if (existingVulns.length > 0) {\n        contextualized.orientation.risk_indicators.push({\n          host: host.address,\n          type: 'known_vulnerabilities',\n          count: existingVulns.length,\n          severity: existingVulns.reduce((max, v) => Math.max(max, v.cvss_score || 0), 0)\n        });\n      }\n      \n      if (graphHost.has_connections) {\n        contextualized.orientation.risk_indicators.push({\n          host: host.address,\n          type: 'network_connectivity',\n          description: 'Asset has network connections to other systems'\n        });\n      }\n    }\n    \n    // Analyze open ports for attack vectors\n    host.ports.forEach(port => {\n      if (port.state === 'open') {\n        let riskLevel = 'low';\n        let attackVector = null;\n        \n        // High-risk services\n        if ([22, 23, 3389, 445, 1433, 3306, 5432].includes(port.port)) {\n          riskLevel = 'high';\n          attackVector = {\n            type: 'remote_access',\n            service: port.service.name,\n            port: port.port,\n            potential_attacks: []\n          };\n          \n          switch (port.port) {\n            case 22:\n            case 23:\n              attackVector.potential_attacks.push('brute_force', 'credential_stuffing');\n              break;\n            case 3389:\n              attackVector.potential_attacks.push('rdp_exploitation', 'bluekeep');\n              break;\n            case 445:\n              attackVector.potential_attacks.push('smb_exploitation', 'eternalblue');\n              break;\n            case 1433:\n            case 3306:\n            case 5432:\n              attackVector.potential_attacks.push('sql_injection', 'credential_brute_force');\n              break;\n          }\n        }\n        \n        // Web services\n        if ([80, 443, 8080, 8443].includes(port.port)) {\n          riskLevel = 'medium';\n          attackVector = {\n            type: 'web_application',\n            service: port.service.name || 'http',\n            port: port.port,\n            potential_attacks: ['directory_enumeration', 'vulnerability_scanning', 'web_exploitation']\n          };\n        }\n        \n        if (attackVector) {\n          contextualized.orientation.attack_vectors.push({\n            host: host.address,\n            ...attackVector,\n            risk_level: riskLevel\n          });\n        }\n      }\n    });\n  }\n}\n\n// Generate recommendations based on context\n// From CVE knowledge\nif (cveKnowledge.matches) {\n  cveKnowledge.matches.forEach(match => {\n    if (match.payload && match.payload.cve_id) {\n      contextualized.orientation.recommendations.push({\n        type: 'vulnerability_assessment',\n        cve_id: match.payload.cve_id,\n        cvss_score: match.payload.cvss_score,\n        description: match.payload.description,\n        priority: 'high'\n      });\n    }\n  });\n}\n\n// From episodic memory\nif (episodicMemory.matches) {\n  episodicMemory.matches.forEach(match => {\n    if (match.payload && match.payload.action_type === 'successful_exploitation') {\n      contextualized.orientation.recommendations.push({\n        type: 'attack_strategy',\n        strategy: match.payload.strategy,\n        success_rate: match.payload.success_rate,\n        priority: 'medium'\n      });\n    }\n  });\n}\n\n// Add metadata\ncontextualized.orientation.timestamp = new Date().toISOString();\ncontextualized.orientation.engagement_id = observation.engagement_id;\n\nreturn contextualized;"
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Contextualize Observation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [1000, 100]
+    },
+    {
+      "parameters": {
+        "uri": "={{ $env.NEO4J_URI }}",
+        "authentication": "={{ { \"username\": $env.NEO4J_USER, \"password\": $env.NEO4J_PASSWORD } }}",
+        "query": "// Update graph with new observations\nWITH $orientation as orient\n\n// Create new assets\nFOREACH (asset IN orient.new_assets |\n  MERGE (a:Asset {ip: asset.ip})\n  SET a.hostname = asset.hostname,\n      a.os = asset.os.name,\n      a.os_accuracy = asset.os.accuracy,\n      a.discovered_at = asset.discovery_time,\n      a.last_seen = datetime(),\n      a.criticality_score = 0\n)\n\n// Create new services\nFOREACH (service IN orient.new_services |\n  MATCH (a:Asset {ip: service.host})\n  MERGE (s:Service {id: service.host + ':' + service.port})\n  SET s.port = service.port,\n      s.protocol = 'tcp',\n      s.name = service.service.name,\n      s.version = service.service.version,\n      s.banner = service.service.banner,\n      s.discovered_at = service.discovery_time,\n      s.last_seen = datetime()\n  MERGE (a)-[:HOSTS]->(s)\n)\n\nRETURN 'Graph updated with new observations'",
+        "options": {}
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Update Graph",
+      "type": "n8n-nodes-base.neo4j",
+      "typeVersion": 1,
+      "position": [1150, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:orientation:{{ $json.engagement_id }}:{{ $json.orientation.timestamp }}"
+        }
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Store Orientation",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1300, 100]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-orientation",
+        "text": "={{ `Orientation complete: ${$json.orientation.new_assets.length} new assets, ${$json.orientation.attack_vectors.length} attack vectors identified` }}",
+        "options": {}
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Notify Orientation",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1450, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "http://localhost:5678/webhook/decide-subworkflow",
+          "method": "POST"
+        }
+      },
+      "id": "bk2l3kf6-5kg9-hi8l-9k0m-123456789012",
+      "name": "Trigger Decide",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1600, 100]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Latest Observation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Latest Observation": {
+      "main": [
+        [
+          {
+            "node": "Query Graph Context",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Query CVE Knowledge",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Query Technical Manuals",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Query Episodic Memory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Graph Context": {
+      "main": [
+        [
+          {
+            "node": "Contextualize Observation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query CVE Knowledge": {
+      "main": [
+        [
+          {
+            "node": "Contextualize Observation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Technical Manuals": {
+      "main": [
+        [
+          {
+            "node": "Contextualize Observation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Episodic Memory": {
+      "main": [
+        [
+          {
+            "node": "Contextualize Observation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Contextualize Observation": {
+      "main": [
+        [
+          {
+            "node": "Update Graph",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Graph": {
+      "main": [
+        [
+          {
+            "node": "Store Orientation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Orientation": {
+      "main": [
+        [
+          {
+            "node": "Notify Orientation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Orientation": {
+      "main": [
+        [
+          {
+            "node": "Trigger Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-orient-subworkflow-v1"
+  }
+}

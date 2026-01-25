@@ -1,0 +1,1 @@
+fix: Remove all compiled Rust binaries from Git index

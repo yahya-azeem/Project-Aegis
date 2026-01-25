@@ -1,0 +1,412 @@
+{
+  "name": "Decide Sub-workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "key": "aegis:orientation:{{ $json.engagement_id }}:latest"
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Get Orientation",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "system_prompt",
+              "value": "You are an expert penetration tester AI agent. Your role is to analyze observations and context to make strategic decisions about security testing actions.\n\nYou must follow this decision framework:\n\n1. HYPOTHESIS: State your hypothesis about what vulnerability or weakness might exist\n2. RISK ASSESSMENT: Evaluate the risk of the proposed action\n3. TOOL SELECTION: Choose the appropriate tool for the task\n4. ACTION PLAN: Provide specific command parameters\n\nAlways consider:\n- Scope constraints\n- Business impact\n- Detection probability\n- Previous attempts and their outcomes\n\nRespond in JSON format with the following structure:\n{\n  \"hypothesis\": \"Your hypothesis about the vulnerability\",\n  \"risk_assessment\": {\n    \"impact\": \"low/medium/high\",\n    \"detection_probability\": \"low/medium/high\",\n    \"business_impact\": \"low/medium/high\"\n  },\n  \"tool_selection\": \"tool_name\",\n  \"action_plan\": {\n    \"target\": \"target_host_or_url\",\n    \"parameters\": {\n      \"param1\": \"value1\",\n      \"param2\": \"value2\"\n    }\n  },\n  \"confidence\": 0.8,\n  \"reasoning\": \"Detailed reasoning for this decision\"\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Set System Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Check if we should use Gemini4Free or real API
+const useGemini4Free = $env.USE_GEMINI4FREE === 'true';
+const geminiApiKey = $env.GEMINI_API_KEY;
+
+// Prepare the request data
+const requestData = {
+  useGemini4Free,
+  geminiApiKey,
+  systemPrompt: $json.system_prompt,
+  observation: $json.observation,
+  context: $json.context,
+  model: $env.GEMINI_MODEL_PRO || 'gemini-1.5-pro',
+  temperature: 0.3,
+  maxTokens: 2048
+};
+
+return requestData;"
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Prepare Gemini Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.useGemini4Free }}",
+              "operation": "equals",
+              "value2": "true"
+            }
+          ]
+        }
+      },
+      "id": "4a5e6f80-9fa3-bc1f-4e4g-6c6d7e8f9012",
+      "name": "Use Gemini4Free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [550, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "http://gemini4free:8000/v1/chat/completions",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": "={{ JSON.stringify({
+            model: $json.model,
+            messages: [
+              {role: 'user', content: $json.systemPrompt + '\\n\\n' + JSON.stringify($json.observation) + '\\n\\n' + JSON.stringify($json.context)}
+            ],
+            temperature: $json.temperature,
+            max_tokens: $json.maxTokens,
+            stream: false
+          }) }}"
+        }
+      },
+      "id": "4b5f7f91-afa4-bd2f-5f5h-7d7e8f901234",
+      "name": "Gemini4Free Reasoning",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [700, 50]
+    },
+    {
+      "parameters": {
+        "model": "={{ $json.model }}",
+        "prompt": "={{ $json.systemPrompt }}\\n\\nAnalyze the following observation and context:\\n\\nOBSERVATION: {{ JSON.stringify($json.observation) }}\\n\\nCONTEXT: {{ JSON.stringify($json.context) }}\\n\\nWhat is the most valuable next action to take?",
+        "options": {
+          "temperature": $json.temperature,
+          "maxTokens": $json.maxTokens
+        },
+        "googleApiKey": "={{ $json.geminiApiKey }}"
+      },
+      "id": "4c5f8f92-bfa5-ce3g-6g6i-8e8f901234567",
+      "name": "Real Gemini Reasoning",
+      "type": "n8n-nodes-base.googlePaLMChat",
+      "typeVersion": 1,
+      "position": [700, 150]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Gemini response and validate decision\nconst geminiResponse = items[0].json.response;\nconst orientation = items[0].json.orientation;\n\ntry {\n  // Try to parse JSON from Gemini response\n  let decision;\n  \n  // Extract JSON from response text if needed\n  if (typeof geminiResponse === 'string') {\n    const jsonMatch = geminiResponse.match(/\\{[\\s\\S]*\\}/);\n    if (jsonMatch) {\n      decision = JSON.parse(jsonMatch[0]);\n    } else {\n      // Fallback - try to parse entire response\n      decision = JSON.parse(geminiResponse);\n    }\n  } else {\n    decision = geminiResponse;\n  }\n  \n  // Validate decision structure\n  const requiredFields = ['hypothesis', 'risk_assessment', 'tool_selection', 'action_plan'];\n  const missingFields = requiredFields.filter(field => !decision[field]);\n  \n  if (missingFields.length > 0) {\n    throw new Error(`Missing required fields: ${missingFields.join(', ')}`);\n  }\n  \n  // Validate risk assessment\n  const validRiskLevels = ['low', 'medium', 'high'];\n  if (!validRiskLevels.includes(decision.risk_assessment.impact)) {\n    decision.risk_assessment.impact = 'medium';\n  }\n  if (!validRiskLevels.includes(decision.risk_assessment.detection_probability)) {\n    decision.risk_assessment.detection_probability = 'medium';\n  }\n  if (!validRiskLevels.includes(decision.risk_assessment.business_impact)) {\n    decision.risk_assessment.business_impact = 'low';\n  }\n  \n  // Validate confidence\n  if (typeof decision.confidence !== 'number') {\n    decision.confidence = 0.5;\n  } else {\n    decision.confidence = Math.max(0, Math.min(1, decision.confidence));\n  }\n  \n  // Validate tool selection against available tools\n  const availableTools = [\n    'nmap_scan',\n    'masscan_sweep',\n    'ffuf_fuzz',\n    'msf_console',\n    'ghidra_analyze',\n    'custom_script'\n  ];\n  \n  if (!availableTools.includes(decision.tool_selection)) {\n    throw new Error(`Invalid tool selection: ${decision.tool_selection}`);\n  }\n  \n  // Add metadata\n  decision.decision_id = `decision-${Date.now()}`;\n  decision.timestamp = new Date().toISOString();\n  decision.engagement_id = orientation.engagement_id;\n  decision.orientation_id = orientation.orientation.timestamp;\n  decision.model = 'gemini-1.5-pro';\n  \n  // Create output\n  return {\n    decision: decision,\n    orientation: orientation,\n    metadata: {\n      processed_at: new Date().toISOString(),\n      validation_status: 'valid',\n      next_phase: 'reflector'\n    }\n  };\n  \n} catch (err) {\n  return {\n    error: err.message,\n    raw_response: geminiResponse,\n    orientation: orientation,\n    validation_status: 'invalid',\n    fallback_action: {\n      tool_selection: 'nmap_scan',\n      action_plan: {\n        target: 'default_target',\n        parameters: {\n          flags: '-sS -sV',\n          ports: '1-1000'\n        }\n      },\n      hypothesis: 'Fallback due to parsing error',\n      risk_assessment: {\n        impact: 'low',\n        detection_probability: 'low',\n        business_impact: 'low'\n      }\n    }\n  };\n}"
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Parse Decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.decision.risk_assessment.impact }}",
+              "operation": "equals",
+              "value2": "high"
+            }
+          ]
+        }
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "High Risk?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.decision.tool_selection }}",
+              "operation": "equals",
+              "value2": "msf_console"
+            }
+          ]
+        }
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Exploitation Tool?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "title": "={{ `High-Risk Action Approval Required: ${$json.decision.tool_selection}` }}",
+        "message": "={{ `The AI has recommended a high-risk action:\n\nTool: ${$json.decision.tool_selection}\nTarget: ${$json.decision.action_plan.target}\nHypothesis: ${$json.decision.hypothesis}\n\nRisk Assessment:\n- Impact: ${$json.decision.risk_assessment.impact}\n- Detection Probability: ${$json.decision.risk_assessment.detection_probability}\n- Business Impact: ${$json.decision.risk_assessment.business_impact}\n\nConfidence: ${Math.round($json.decision.confidence * 100)}%\n\nDo you approve this action?` }}",
+        "options": {}
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Request HITL Approval",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1000, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "unit": "seconds",
+          "amount": 3600
+        }
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Wait for Approval",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1,
+      "position": [1150, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "human_approved",
+              "value": "={{ $json.approved || false }}"
+            },
+            {
+              "name": "approval_timestamp",
+              "value": "={{ new Date().toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Record Approval",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1300, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:decision:{{ $json.engagement_id }}:{{ $json.decision.decision_id }}"
+        }
+      },
+      "id": "bk2l3kf6-5kg9-hi8l-9k0m-123456789012",
+      "name": "Store Decision",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1450, 100]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-decisions",
+        "text": "={{ `Decision made: ${$json.decision.tool_selection} on ${$json.decision.action_plan.target} (Confidence: ${Math.round($json.decision.confidence * 100)}%)` }}",
+        "options": {}
+      },
+      "id": "cl3m4lg7-6lha-ij9m-0l1n-234567890123",
+      "name": "Notify Decision",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1600, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "http://localhost:5678/webhook/act-subworkflow",
+          "method": "POST",
+          "body": "={{ JSON.stringify($json) }}"
+        }
+      },
+      "id": "dm4n5mh8-7mib-jk0n-1m2o-345678901234",
+      "name": "Trigger Act",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": "[1750, 100]"
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get Orientation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Orientation": {
+      "main": [
+        [
+          {
+            "node": "Set System Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set System Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Reasoning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Reasoning": {
+      "main": [
+        [
+          {
+            "node": "Parse Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Decision": {
+      "main": [
+        [
+          {
+            "node": "High Risk?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Exploitation Tool?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Store Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High Risk?": {
+      "main": [
+        [
+          {
+            "node": "Request HITL Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Exploitation Tool?": {
+      "main": [
+        [
+          {
+            "node": "Request HITL Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request HITL Approval": {
+      "main": [
+        [
+          {
+            "node": "Wait for Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Approval": {
+      "main": [
+        [
+          {
+            "node": "Record Approval",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Record Approval": {
+      "main": [
+        [
+          {
+            "node": "Store Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Decision": {
+      "main": [
+        [
+          {
+            "node": "Notify Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Decision": {
+      "main": [
+        [
+          {
+            "node": "Trigger Act",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-decide-subworkflow-v1"
+  }
+}

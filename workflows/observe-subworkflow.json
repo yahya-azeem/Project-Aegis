@@ -1,0 +1,324 @@
+{
+  "name": "Observe Sub-workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "scope_file",
+              "value": "/app/config/scope.json"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Set Config Path",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "filePath": "={{ $json.scope_file }}",
+        "options": {}
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Read Scope",
+      "type": "n8n-nodes-base.readBinaryFile",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "4d5e6f80-8f92-ab1e-2d3f-4b5c6d7e8f90",
+      "name": "Parse Scope JSON",
+      "type": "n8n-nodes-base.moveBinaryData",
+      "typeVersion": 1,
+      "position": [550, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.observation_type }}",
+              "operation": "equals",
+              "value2": "nmap_xml"
+            }
+          ]
+        }
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Nmap XML?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 50]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Nmap XML to JSON\nconst xml2js = require('xml2js');\nconst parser = new xml2js.Parser();\n\nconst xmlData = items[0].json.raw_data;\n\nreturn parser.parseStringPromise(xmlData).then(result => {\n  const nmaprun = result.nmaprun;\n  const scanInfo = {\n    scanner: nmaprun.$.scanner || 'nmap',\n    args: nmaprun.$.args || '',\n    start: nmaprun.$.start || '',\n    version: nmaprun.$.version || '',\n    startstr: nmaprun.$.startstr || ''\n  };\n  \n  const hosts = [];\n  if (nmaprun.host) {\n    nmaprun.host.forEach(host => {\n      const hostData = {\n        address: '',\n        address_type: '',\n        hostname: '',\n        ports: [],\n        os: {},\n        uptime: {},\n        distance: {},\n        scan_info: {}\n      };\n      \n      // Parse addresses\n      if (host.address) {\n        host.address.forEach(addr => {\n          if (addr.$.addrtype === 'ipv4') {\n            hostData.address = addr.$.addr;\n            hostData.address_type = addr.$.addrtype;\n          }\n        });\n      }\n      \n      // Parse hostnames\n      if (host.hostnames && host.hostnames[0].hostname) {\n        hostData.hostname = host.hostnames[0].hostname[0].$.name || '';\n      }\n      \n      // Parse ports\n      if (host.ports && host.ports[0].port) {\n        host.ports[0].port.forEach(port => {\n          const portData = {\n            port: parseInt(port.$.portid),\n            protocol: port.$.protocol,\n            state: port.state ? port.state[0].$.state : 'unknown',\n            reason: port.state ? port.state[0].$.reason : '',\n            service: {},\n            scripts: []\n          };\n          \n          // Parse service info\n          if (port.service) {\n            portData.service = {\n              name: port.service[0].$.name || '',\n              product: port.service[0].$.product || '',\n              version: port.service[0].$.version || '',\n              extrainfo: port.service[0].$.extrainfo || '',\n              tunnel: port.service[0].$.tunnel || '',\n              method: port.service[0].$.method || ''\n            };\n          }\n          \n          // Parse script results\n          if (port.script) {\n            port.script.forEach(script => {\n              portData.scripts.push({\n                id: script.$.id,\n                output: script.$.output || '',\n                elements: script.elements || []\n              });\n            });\n          }\n          \n          hostData.ports.push(portData);\n        });\n      }\n      \n      // Parse OS detection\n      if (host.os && host.os[0].osmatch) {\n        const osMatch = host.os[0].osmatch[0];\n        hostData.os = {\n          name: osMatch.$.name || '',\n          accuracy: parseInt(osMatch.$.accuracy) || 0,\n          line: osMatch.$.line || '',\n          type: osMatch.$.osclass ? osMatch.osclass[0].$.type || '' : '',\n          vendor: osMatch.$.osclass ? osMatch.osclass[0].$.vendor || '' : ''\n        };\n      }\n      \n      // Parse uptime\n      if (host.uptime) {\n        hostData.uptime = {\n          seconds: parseInt(host.uptime[0].$.seconds) || 0,\n          lastboot: host.uptime[0].$.lastboot || ''\n        };\n      }\n      \n      // Parse distance\n      if (host.distance) {\n        hostData.distance = {\n          value: parseInt(host.distance[0].$.value) || 0\n        };\n      }\n      \n      hosts.push(hostData);\n    });\n  }\n  \n  return {\n    scan_info: scanInfo,\n    hosts: hosts,\n    total_hosts: hosts.length,\n    timestamp: new Date().toISOString(),\n    source: 'nmap_xml_parser'\n  };\n}).catch(err => {\n  return {\n    error: err.message,\n    source: 'nmap_xml_parser'\n  };\n});"
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "Parse Nmap XML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [850, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.observation_type }}",
+              "operation": "equals",
+              "value2": "masscan_json"
+            }
+          ]
+        }
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Masscan JSON?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse Masscan JSON output\nconst rawData = items[0].json.raw_data;\n\ntry {\n  let masscanData;\n  \n  // Masscan JSON is often malformed, need to clean it\n  if (typeof rawData === 'string') {\n    // Clean up masscan JSON - remove comments and extra commas\n    const cleaned = rawData\n      .split('\\n')\n      .filter(line => !line.trim().startsWith('//') && line.trim())\n      .join('\\n')\n      .replace(/,\\s*}/g, '}')\n      .replace(/,\\s*]/g, ']');\n    \n    masscanData = JSON.parse(cleaned);\n  } else {\n    masscanData = rawData;\n  }\n  \n  // Transform to standardized format\n  const results = {\n    scan_info: {\n      scanner: 'masscan',\n      start: masscanData.start || '',\n      stop: masscanData.stop || '',\n      duration: masscanData.duration || 0\n    },\n    hosts: [],\n    timestamp: new Date().toISOString(),\n    source: 'masscan_json_parser'\n  };\n  \n  // Parse results\n  if (masscanData.results) {\n    masscanData.results.forEach(result => {\n      const host = {\n        address: result.ip || '',\n        ports: []\n      };\n      \n      if (result.ports && Array.isArray(result.ports)) {\n        result.ports.forEach(portData => {\n          host.ports.push({\n            port: portData.port || 0,\n            protocol: portData.proto || 'tcp',\n            status: 'open',\n            reason: 'syn-ack',\n            service: {\n              name: this.inferService(portData.port),\n              method: 'pattern'\n            }\n          });\n        });\n      }\n      \n      results.hosts.push(host);\n    });\n  }\n  \n  return results;\n  \n} catch (err) {\n  return {\n    error: err.message,\n    raw_data: rawData,\n    source: 'masscan_json_parser'\n  };\n}\n\nfunction inferService(port) {\n  const serviceMap = {\n    21: 'ftp',\n    22: 'ssh',\n    23: 'telnet',\n    25: 'smtp',\n    53: 'dns',\n    80: 'http',\n    110: 'pop3',\n    143: 'imap',\n    443: 'https',\n    445: 'smb',\n    3306: 'mysql',\n    3389: 'rdp',\n    5432: 'postgresql',\n    8080: 'http-alt'\n  };\n  \n  return serviceMap[port] || 'unknown';\n}"
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Parse Masscan JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.observation_type }}",
+              "operation": "equals",
+              "value2": "ffuf_result"
+            }
+          ]
+        }
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Ffuf Result?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 350]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Parse ffuf fuzzing results\nconst rawData = items[0].json.raw_data;\n\ntry {\n  const ffufData = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;\n  \n  const results = {\n    scan_info: {\n      scanner: 'ffuf',\n      command: ffufData.command || '',\n      duration: ffufData.time || '',\n      url: ffufData.config ? ffufData.config.url : '',\n      wordlist: ffufData.config ? ffufData.config.wordlist : ''\n    },\n    hosts: [],\n    timestamp: new Date().toISOString(),\n    source: 'ffuf_json_parser'\n  };\n  \n  // Parse results\n  if (ffufData.results) {\n    // Group by host\n    const hostsMap = new Map();\n    \n    ffufData.results.forEach(result => {\n      const url = new URL(result.url);\n      const hostKey = url.hostname;\n      \n      if (!hostsMap.has(hostKey)) {\n        hostsMap.set(hostKey, {\n          address: hostKey,\n          hostname: hostKey,\n          ports: [{\n            port: parseInt(url.port) || (url.protocol === 'https:' ? 443 : 80),\n            protocol: url.protocol.slice(0, -1),\n            status: 'open',\n            directories: []\n          }]\n        });\n      }\n      \n      const host = hostsMap.get(hostKey);\n      const port = host.ports[0];\n      \n      port.directories.push({\n        path: url.pathname,\n        status: result.status,\n        length: result.length,\n        words: result.words,\n        lines: result.lines,\n        redirect: result.redirectlocation || null\n      });\n    });\n    \n    results.hosts = Array.from(hostsMap.values());\n  }\n  \n  return results;\n  \n} catch (err) {\n  return {\n    error: err.message,\n    raw_data: rawData,\n    source: 'ffuf_json_parser'\n  };\n}"
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Parse Ffuf JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [850, 350]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Validate observation data against scope\nconst observation = items[0].json;\nconst scope = items[0].json.scope_data;\n\n// Extract all IP addresses from observation\nconst ips = [];\nif (observation.hosts) {\n  observation.hosts.forEach(host => {\n    if (host.address) {\n      ips.push(host.address);\n    }\n  });\n}\n\n// Validate each IP against allowed scope\nconst allowedIPs = scope.allowed_ips || [];\nconst excludedIPs = scope.excluded_ips || [];\n\nconst validatedIPs = [];\nconst rejectedIPs = [];\n\nips.forEach(ip => {\n  let allowed = false;\n  \n  // Check if in allowed ranges\n  for (const allowedRange of allowedIPs) {\n    if (this.isIPInRange(ip, allowedRange)) {\n      allowed = true;\n      break;\n    }\n  }\n  \n  // Check if explicitly excluded\n  for (const excludedRange of excludedIPs) {\n    if (this.isIPInRange(ip, excludedRange)) {\n      allowed = false;\n      break;\n    }\n  }\n  \n  if (allowed) {\n    validatedIPs.push(ip);\n  } else {\n    rejectedIPs.push(ip);\n  }\n});\n\n// Filter observation to only include validated IPs\nconst filteredObservation = {\n  ...observation,\n  hosts: observation.hosts ? observation.hosts.filter(host => {\n    return validatedIPs.includes(host.address);\n  }) : [],\n  validation: {\n    validated_ips: validatedIPs,\n    rejected_ips: rejectedIPs,\n    total_ips: ips.length,\n    valid_count: validatedIPs.length,\n    rejected_count: rejectedIPs.length\n  }\n};\n\nreturn filteredObservation;\n\nfunction isIPInRange(ip, range) {\n  // Simple implementation - in production use proper IP library\n  if (range.includes('/')) {\n    // CIDR range\n    const [network, prefix] = range.split('/');\n    // This is simplified - proper implementation needed\n    return ip.startsWith(network.split('.').slice(0, parseInt(prefix) / 8).join('.'));\n  } else {\n    // Single IP\n    return ip === range;\n  }\n}"
+      },
+      "id": "bk2l3kf6-5kg9-hi8l-9k0m-123456789012",
+      "name": "Validate Against Scope",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [1000, 200]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:observation:{{ $json.engagement_id }}:{{ $json.timestamp }}"
+        }
+      },
+      "id": "cl3m4lg7-6lha-ij9m-0l1n-234567890123",
+      "name": "Store in Redis",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1150, 200]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-observations",
+        "text": "={{ `Observation processed: ${$json.validation.valid_count} valid hosts, ${$json.validation.rejected_count} rejected` }}",
+        "options": {}
+      },
+      "id": "dm4n5mh8-7mib-jk0n-1m2o-345678901234",
+      "name": "Notify Observation",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1300, 200]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Config Path",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Config Path": {
+      "main": [
+        [
+          {
+            "node": "Read Scope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Scope": {
+      "main": [
+        [
+          {
+            "node": "Parse Scope JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Scope JSON": {
+      "main": [
+        [
+          {
+            "node": "Nmap XML?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Masscan JSON?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Ffuf Result?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Nmap XML?": {
+      "main": [
+        [
+          {
+            "node": "Parse Nmap XML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Masscan JSON?": {
+      "main": [
+        [
+          {
+            "node": "Parse Masscan JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ffuf Result?": {
+      "main": [
+        [
+          {
+            "node": "Parse Ffuf JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Nmap XML": {
+      "main": [
+        [
+          {
+            "node": "Validate Against Scope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Masscan JSON": {
+      "main": [
+        [
+          {
+            "node": "Validate Against Scope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Ffuf JSON": {
+      "main": [
+        [
+          {
+            "node": "Validate Against Scope",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Against Scope": {
+      "main": [
+        [
+          {
+            "node": "Store in Redis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store in Redis": {
+      "main": [
+        [
+          {
+            "node": "Notify Observation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-observe-subworkflow-v1"
+  }
+}

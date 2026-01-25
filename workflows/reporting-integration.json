@@ -1,0 +1,308 @@
+{
+  "name": "Reporting Integration Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Convert action record to OPTRS finding\nconst actionRecord = items[0].json;\n\n// Generate CVSS vector based on findings\nconst cvssVector = {\n  attack_vector: 'Network',\n  attack_complexity: 'Low',\n  privileges_required: 'None',\n  user_interaction: 'None',\n  scope: 'Unchanged',\n  confidentiality_impact: 'Low',\n  integrity_impact: 'None',\n  availability_impact: 'None'\n};\n\n// Determine severity based on findings\nlet severity = 'Informational';\nlet cvssScore = 0.0;\n\nif (actionRecord.parsed_results && actionRecord.parsed_results.hosts) {\n  const hosts = actionRecord.parsed_results.hosts;\n  const totalPorts = hosts.reduce((sum, host) => sum + (host.ports ? host.ports.length : 0), 0);\n  const openPorts = hosts.reduce((sum, host) => {\n    return sum + (host.ports ? host.ports.filter(p => p.state === 'open').length : 0);\n  }, 0);\n  \n  if (openPorts > 10) {\n    severity = 'Medium';\n    cvssScore = 5.3;\n  } else if (openPorts > 0) {\n    severity = 'Low';\n    cvssScore = 2.3;\n  }\n  \n  // Check for high-risk services\n  const highRiskPorts = [22, 23, 3389, 445, 1433, 3306];\n  hosts.forEach(host => {\n    if (host.ports) {\n      host.ports.forEach(port => {\n        if (highRiskPorts.includes(port.port) && port.state === 'open') {\n          severity = 'High';\n          cvssScore = 7.5;\n        }\n      });\n    }\n  });\n}\n\n// Create OPTRS finding\nconst finding = {\n  finding_id: `finding-${actionRecord.action_id}`,\n  title: `${actionRecord.tool_executed.toUpperCase()} Scan Results - ${actionRecord.target}`,\n  description: generateFindingDescription(actionRecord),\n  severity: severity,\n  cvss_score: cvssScore,\n  cvss_vector: cvssVector,\n  finding_type: 'Information',\n  affected_assets: [actionRecord.target],\n  tools_used: [actionRecord.tool_executed],\n  timestamp: actionRecord.execution.timestamp,\n  discovery_phase: actionRecord.metadata.hypothesis || 'Discovery',\n  evidence: [{\n    type: 'log',\n    data: actionRecord.execution.stdout || '',\n    description: `Output from ${actionRecord.tool_executed}`,\n    timestamp: actionRecord.execution.timestamp\n  }],\n  tags: [actionRecord.tool_executed, actionRecord.target, 'automated']\n};\n\nreturn finding;\n\nfunction generateFindingDescription(action) {\n  const parts = [];\n  parts.push(`Automated security assessment using ${action.tool_executed} against ${action.target}.`);\n  \n  if (action.metadata.hypothesis) {\n    parts.push(`Hypothesis: ${action.metadata.hypothesis}`);\n  }\n  \n  if (action.parsed_results && action.parsed_results.hosts) {\n    const hostCount = action.parsed_results.hosts.length;\n    parts.push(`Discovered ${hostCount} active host(s).`);\n  }\n  \n  parts.push(`Execution completed in ${action.execution.execution_time || 0} seconds.`);\n  \n  return parts.join('\\n\\n');\n}"
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Generate OPTRS Finding",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.severity }}",
+              "operation": "equals",
+              "value2": "Critical"
+            }
+          ]
+        }
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Critical Finding?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [400, 50]
+    },
+    {
+      "parameters": {
+        "domain": "={{ $env.JIRA_HOST }}",
+        "email": "={{ $env.JIRA_USERNAME }}",
+        "apiToken": "={{ $env.JIRA_API_TOKEN }}",
+        "operation": "create",
+        "project": "={{ $env.JIRA_PROJECT_KEY }}",
+        "summary": "={{ `[${$json.severity}] ${$json.title}` }}",
+        "description": "={{ $json.description }}",
+        "issueType": "Security Vulnerability",
+        "additionalFields": {
+          "priority": "={{ $json.severity === 'Critical' ? 'Critical' : $json.severity === 'High' ? 'High' : 'Medium' }}",
+          "labels": ["aegis", "automated-pentest", "security"],
+          "customfield_cvss_score": "={{ $json.cvss_score }}",
+          "customfield_affected_assets": "={{ $json.affected_assets.join(', ') }}"
+        }
+      },
+      "id": "4d5e6f80-8f92-ab1e-2d3f-4b5c6d7e8f90",
+      "name": "Create Jira Issue",
+      "type": "n8n-nodes-base.jira",
+      "typeVersion": 1,
+      "position": [550, 50]
+    },
+    {
+      "parameters": {
+        "operation": "create",
+        "databaseId": "={{ $env.NOTION_DATABASE_ID }}",
+        "properties": {
+          "Name": {
+            "title": [
+              {
+                "text": {
+                  "content": "={{ $json.title }}"
+                }
+              }
+            ]
+          },
+          "Severity": {
+            "select": {
+              "name": "={{ $json.severity }}"
+            }
+          },
+          "CVSS Score": {
+            "number": "={{ $json.cvss_score }}"
+          },
+          "Affected Assets": {
+            "rich_text": [
+              {
+                "text": {
+                  "content": "={{ $json.affected_assets.join(', ') }}"
+                }
+              }
+            ]
+          },
+          "Discovery Date": {
+            "date": {
+              "start": "={{ $json.timestamp }}"
+            }
+          },
+          "Tool": {
+            "select": {
+              "name": "={{ $json.tools_used[0] }}"
+            }
+          },
+          "Status": {
+            "select": {
+              "name": "Open"
+            }
+          }
+        },
+        "options": {}
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Create Notion Entry",
+      "type": "n8n-nodes-base.notion",
+      "typeVersion": 1,
+      "position": [550, 200]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Generate OPTRS JSON report\nconst finding = items[0].json;\n\nconst optrsReport = {\n  schema_version: '2.0.0',\n  report_id: `optrs-${finding.finding_id}-${Date.now()}`,\n  engagement_metadata: {\n    engagement_id: finding.engagement_id || 'aegis-engagement-001',\n    name: 'Project Aegis Automated Assessment',\n    client_name: 'Target Organization',\n    start_date: finding.timestamp,\n    end_date: new Date().toISOString(),\n    tester_name: 'Aegis AI Agent',\n    tester_email: 'aegis@security.local',\n    tester_organization: 'Project Aegis',\n    scope_description: 'Authorized penetration testing engagement',\n    methodology: 'Neuro-Symbolic AI with OODA loop',\n    tools_used: finding.tools_used\n  },\n  findings: [finding],\n  risk_summary: {\n    total_findings: 1,\n    severity_distribution: {\n      Critical: finding.severity === 'Critical' ? 1 : 0,\n      High: finding.severity === 'High' ? 1 : 0,\n      Medium: finding.severity === 'Medium' ? 1 : 0,\n      Low: finding.severity === 'Low' ? 1 : 0,\n      Informational: finding.severity === 'Informational' ? 1 : 0\n    },\n    average_cvss_score: finding.cvss_score,\n    risk_level: finding.severity\n  },\n  generated_at: new Date().toISOString()\n};\n\nreturn optrsReport;"
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "Generate OPTRS JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "fileName": "/mnt/okcomputer/output/reports/optrs-{{ $json.engagement_metadata.engagement_id }}-{{ $json.generated_at | date:'yyyyMMdd_HHmmss' }}.json",
+        "options": {}
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Save OPTRS Report",
+      "type": "n8n-nodes-base.writeBinaryFile",
+      "typeVersion": 1,
+      "position": [850, 100]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-reports",
+        "text": "={{ `New finding reported: [${$json.severity}] ${$json.title} - Affected: ${$json.affected_assets.join(', ')}` }}",
+        "options": {}
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Notify Finding",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1000, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.severity }}",
+              "operation": "equals",
+              "value2": "Critical"
+            }
+          ]
+        }
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Critical Alert?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1150, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-critical-alerts",
+        "text": "🚨 CRITICAL SECURITY ALERT 🚨\n\n{{ `Finding: ${$json.title}` }}\n{{ `Severity: ${$json.severity}` }}\n{{ `Affected Assets: ${$json.affected_assets.join(', ')}` }}\n{{ `CVSS Score: ${$json.cvss_score}` }}\n\nImmediate action required!",
+        "options": {}
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Send Critical Alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1300, 50]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Generate OPTRS Finding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate OPTRS Finding": {
+      "main": [
+        [
+          {
+            "node": "Critical Finding?",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Create Notion Entry",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Generate OPTRS JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Critical Finding?": {
+      "main": [
+        [
+          {
+            "node": "Create Jira Issue",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Critical Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Jira Issue": {
+      "main": [
+        [
+          {
+            "node": "Generate OPTRS JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Notion Entry": {
+      "main": [
+        [
+          {
+            "node": "Generate OPTRS JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate OPTRS JSON": {
+      "main": [
+        [
+          {
+            "node": "Save OPTRS Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save OPTRS Report": {
+      "main": [
+        [
+          {
+            "node": "Notify Finding",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Finding": {
+      "main": [
+        [
+          {
+            "node": "Critical Alert?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Critical Alert?": {
+      "main": [
+        [
+          {
+            "node": "Send Critical Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-reporting-integration-v1"
+  }
+}

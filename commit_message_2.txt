@@ -1,0 +1,1 @@
+fix: Ignore compiled Rust binaries and remove large executable

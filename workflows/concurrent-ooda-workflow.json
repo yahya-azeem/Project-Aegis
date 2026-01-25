@@ -1,0 +1,1023 @@
+{
+  "name": "Aegis Concurrent OODA Loop",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_id",
+              "value": "={{ $json.goal_state.goal_id }}"
+            },
+            {
+              "name": "engagement_id",
+              "value": "={{ $json.goal_state.engagement_id }}"
+            },
+            {
+              "name": "parent_goal_id",
+              "value": "={{ $json.goal_state.parent_goal_id }}"
+            },
+            {
+              "name": "root_goal_id",
+              "value": "={{ $json.goal_state.root_goal_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Extract Goal Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goal:{{ $json.goal_id }}:state",
+          "value": "{{ JSON.stringify($json.goal_state) }}"
+        }
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Load Goal State",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "object": [
+            {
+              "name": "goal_state",
+              "value": "={{ typeof $json.value === 'string' ? JSON.parse($json.value) : $json.value }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4d5e6f80-8f92-ab1e-2d3f-4b5c6d7e8f90",
+      "name": "Parse Goal State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [550, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.goal_state.depth }}",
+              "operation": "lessEqual",
+              "value2": "={{ $json.goal_state.max_depth }}"
+            }
+          ]
+        }
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Within Recursive Limit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "active"
+            },
+            {
+              "name": "goal_state.activated_at",
+              "value": "={{ new Date().toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "Mark Goal as Active",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [850, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-concurrent",
+        "text": "={{ `🎯 Goal ${$json.goal_state.goal_id} activated: ${$json.goal_state.objective}` }}",
+        "options": {}
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Notify Goal Activation",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1000, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "observe-subworkflow",
+        "options": {
+          "waitTillFinished": true
+        }
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Execute Observe",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1150, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "orient-subworkflow",
+        "options": {
+          "waitTillFinished": true
+        }
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Execute Orient",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1300, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "decide-subworkflow",
+        "options": {
+          "waitTillFinished": true
+        }
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Execute Decide",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1450, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.decision && $json.decision.action && $json.decision.action.type ? 'has_action' : 'no_action' }}",
+              "operation": "equals",
+              "value2": "has_action"
+            }
+          ]
+        }
+      },
+      "id": "bk2l3kf6-5kg9-hi8l-9k0m-123456789012",
+      "name": "Has Action?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1600, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "act-subworkflow",
+        "options": {
+          "waitTillFinished": true
+        }
+      },
+      "id": "cl3m4lg7-6lha-ij9m-0l1n-234567890123",
+      "name": "Execute Act",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1750, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "reflector-subworkflow",
+        "options": {
+          "waitTillFinished": true
+        }
+      },
+      "id": "dm5n6mh8-7mib-jk9n-1o2p-3q4r5s6t7u8v",
+      "name": "Execute Reflector",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1900, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.reflector_approved }}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "en7o7ni9-8njc-kl0o-2p3q-4r5s6t7u8v9w",
+      "name": "Reflector Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2050, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "goal_state.cycles_completed",
+              "value": "={{ $json.goal_state.cycles_completed + 1 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "fp8p8oj0-9okd-mn1p-3q4s-5s6t7u8v9w0x",
+      "name": "Increment Cycle Count",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2200, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "goal_state.actions_taken",
+              "value": "={{ $json.goal_state.actions_taken + ($json.action_executed ? 1 : 0) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "gq9q9pk1-aple-no2q-4r5t-6t7u8v9w0x1y",
+      "name": "Update Actions Count",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2350, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.goal_state.cycles_completed }}",
+              "operation": "greaterEqual",
+              "value2": "={{ $json.goal_state.max_cycles || 10 }}"
+            }
+          ]
+        }
+      },
+      "id": "hrararl2-bqmf-op3r-5s6u-7u8v9w0x1y2z",
+      "name": "Max Cycles Reached?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2500, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "completed"
+            },
+            {
+              "name": "goal_state.completed_at",
+              "value": "={{ new Date().toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "isbsbsm3-crpg-pq4s-6t7v-8v9w0x1y2z3a",
+      "name": "Mark Goal Completed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2650, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-concurrent",
+        "text": "={{ `✅ Goal ${$json.goal_state.goal_id} completed after ${$json.goal_state.cycles_completed} cycles and ${$json.goal_state.actions_taken} actions` }}",
+        "options": {}
+      },
+      "id": "jtctctn4-dsqh-qr5t-7u8w-9w0x1y2z3a4b",
+      "name": "Notify Goal Completed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [2800, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.goal_state.subgoals ? $json.goal_state.subgoals.length : 0 }}",
+              "operation": "greater",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "kuduouo5-etri-rs6u-8v9x-0x1y2z3a4b5c",
+      "name": "Has Sub-goals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2950, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "subgoals_data",
+              "value": "={{ JSON.stringify($json.goal_state.subgoals.map(subgoal => ({\n              ...subgoal,\n              parent_goal_id: $json.goal_state.goal_id,\n              root_goal_id: $json.goal_state.root_goal_id,\n              engagement_id: $json.goal_state.engagement_id,\n              depth: $json.goal_state.depth + 1,\n              max_depth: $json.goal_state.max_depth,\n              priority: subgoal.priority || 5\n            }))) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "lvevpep6-fusj-st7v-9x0y-1y2z3a4b5c6d",
+      "name": "Prepare Sub-goals",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [3100, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "http://localhost:5678/webhook/goal-orchestrator",
+          "method": "POST",
+          "body": "={{ JSON.stringify({\n            engagement_id: $json.goal_state.engagement_id,\n            goals: JSON.parse($json.subgoals_data),\n            parent_goal_id: $json.goal_state.goal_id,\n            spawn_type: 'recursive'\n          }) }}"
+        }
+      },
+      "id": "mwfwfqf7-gvtk-tu8w-ax0z-2z3a4b5c6d7e",
+      "name": "Spawn Sub-goals",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [3250, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-concurrent",
+        "text": "={{ `🔄 Goal ${$json.goal_state.goal_id} spawning ${$json.goal_state.subgoals.length} sub-goals` }}",
+        "options": {}
+      },
+      "id": "nxgxgrg8-hwul-uv9x-ay0a-3a4b5c6d7e8f",
+      "name": "Notify Sub-goals Spawned",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [3400, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.goal_state.cycles_completed }}",
+              "operation": "less",
+              "value2": "={{ $json.goal_state.max_cycles || 10 }}"
+            }
+          ]
+        }
+      },
+      "id": "oyhyhsh9-ixvm-vw0y-az0b-4b5c6d7e8f90",
+      "name": "Continue OODA Loop?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [3550, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "failed"
+            },
+            {
+              "name": "goal_state.error_message",
+              "value": "Max cycles exceeded"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "pzizitja-jywn-xw1z-ba0c-5c6d7e8f9012",
+      "name": "Mark as Failed - Max Cycles",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [3550, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.goal_state.state }}",
+              "operation": "equals",
+              "value2": "failed"
+            }
+          ]
+        }
+      },
+      "id": "q0ajajub-kzxo-yx2a-cb0d-6d7e8f901234",
+      "name": "Goal Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [3700, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "failed"
+            },
+            {
+              "name": "goal_state.failed_at",
+              "value": "={{ new Date().toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "r1bkbkvc-layp-zy3b-dc0e-7e8f90123456",
+      "name": "Mark Goal Failed",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [3850, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-concurrent",
+        "text": "={{ `❌ Goal ${$json.goal_state.goal_id} failed: ${$json.goal_state.error_message || 'Unknown error'}` }}",
+        "options": {}
+      },
+      "id": "s2clclwd-mbzq-az4c-dd0f-8f9012345678",
+      "name": "Notify Goal Failed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [4000, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.goal_state.state }}",
+              "operation": "equals",
+              "value2": "active"
+            }
+          ]
+        }
+      },
+      "id": "t3dmdmxe-ncar-ba5d-ee1g-901234567890",
+      "name": "Still Active?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [4150, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "paused"
+            },
+            {
+              "name": "goal_state.paused_at",
+              "value": "={{ new Date().toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "u4enenyf-odbs-cb6e-ff2h-012345678901",
+      "name": "Mark as Paused",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [4300, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goal:{{ $json.goal_id }}:state",
+          "value": "{{ JSON.stringify($json.goal_state) }}"
+        }
+      },
+      "id": "v5fofozg-pect-dc7f-gg3i-123456789012",
+      "name": "Update Goal State",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [4450, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.goal_state.state }}",
+              "operation": "equals",
+              "value2": "recursive_limit_exceeded"
+            }
+          ]
+        }
+      },
+      "id": "w6gpgpah-qfdt-ed8g-hh4j-234567890123",
+      "name": "Recursive Limit Exceeded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "failed"
+            },
+            {
+              "name": "goal_state.error_message",
+              "value": "Recursive depth limit exceeded"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "x7hqhqbi-rgeu-fe9h-ii5k-345678901234",
+      "name": "Mark Failed - Recursive Limit",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-concurrent",
+        "text": "={{ `⚠️ Goal ${$json.goal_state.goal_id} failed - recursive depth limit (${$json.goal_state.max_depth}) exceeded` }}",
+        "options": {}
+      },
+      "id": "y8irircj-shfv-gfai-jj6l-456789012345",
+      "name": "Notify Recursive Limit",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1000, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "failed"
+            },
+            {
+              "name": "goal_state.error_message",
+              "value": "Invalid goal state"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "z9jsjsdk-tigw-hgbj-kk7m-567890123456",
+      "name": "Mark Invalid Goal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [400, 200]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-concurrent",
+        "text": "={{ `❌ Invalid goal state for ${$json.goal_id}` }}",
+        "options": {}
+      },
+      "id": "a0ktktel-ujhx-ihck-ll8n-678901234567",
+      "name": "Notify Invalid Goal",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [550, 200]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Goal Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Goal Context": {
+      "main": [
+        [
+          {
+            "node": "Load Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Goal State": {
+      "main": [
+        [
+          {
+            "node": "Parse Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Goal State": {
+      "main": [
+        [
+          {
+            "node": "Within Recursive Limit?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Recursive Limit Exceeded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within Recursive Limit?": {
+      "main": [
+        [
+          {
+            "node": "Mark Goal as Active",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Goal as Active": {
+      "main": [
+        [
+          {
+            "node": "Notify Goal Activation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Goal Activation": {
+      "main": [
+        [
+          {
+            "node": "Execute Observe",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Observe": {
+      "main": [
+        [
+          {
+            "node": "Execute Orient",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Orient": {
+      "main": [
+        [
+          {
+            "node": "Execute Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Decide": {
+      "main": [
+        [
+          {
+            "node": "Has Action?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Action?": {
+      "main": [
+        [
+          {
+            "node": "Execute Act",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Max Cycles Reached?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Act": {
+      "main": [
+        [
+          {
+            "node": "Execute Reflector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute Reflector": {
+      "main": [
+        [
+          {
+            "node": "Reflector Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reflector Approved?": {
+      "main": [
+        [
+          {
+            "node": "Increment Cycle Count",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Goal Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Cycle Count": {
+      "main": [
+        [
+          {
+            "node": "Update Actions Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Actions Count": {
+      "main": [
+        [
+          {
+            "node": "Max Cycles Reached?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Max Cycles Reached?": {
+      "main": [
+        [
+          {
+            "node": "Mark Goal Completed",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Failed - Max Cycles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Goal Completed": {
+      "main": [
+        [
+          {
+            "node": "Notify Goal Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Goal Completed": {
+      "main": [
+        [
+          {
+            "node": "Has Sub-goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Sub-goals?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Sub-goals",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Continue OODA Loop?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Sub-goals": {
+      "main": [
+        [
+          {
+            "node": "Spawn Sub-goals",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Spawn Sub-goals": {
+      "main": [
+        [
+          {
+            "node": "Notify Sub-goals Spawned",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Sub-goals Spawned": {
+      "main": [
+        [
+          {
+            "node": "Continue OODA Loop?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Continue OODA Loop?": {
+      "main": [
+        [
+          {
+            "node": "Execute Observe",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Goal Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Failed - Max Cycles": {
+      "main": [
+        [
+          {
+            "node": "Goal Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Goal Failed?": {
+      "main": [
+        [
+          {
+            "node": "Notify Goal Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Goal Failed": {
+      "main": [
+        [
+          {
+            "node": "Still Active?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Still Active?": {
+      "main": [
+        [
+          {
+            "node": "Mark as Paused",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Paused": {
+      "main": [
+        [
+          {
+            "node": "Update Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Goal State": {
+      "main": []
+    },
+    "Recursive Limit Exceeded?": {
+      "main": [
+        [
+          {
+            "node": "Mark Failed - Recursive Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Failed - Recursive Limit": {
+      "main": [
+        [
+          {
+            "node": "Notify Recursive Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Recursive Limit": {
+      "main": [
+        [
+          {
+            "node": "Update Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  ],
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-concurrent-ooda-v1"
+  }
+}

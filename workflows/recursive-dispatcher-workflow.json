@@ -1,0 +1,562 @@
+{
+  "name": "Aegis Recursive Goal Dispatcher",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "parent_goal_id",
+              "value": "={{ $json.parent_goal_id }}"
+            },
+            {
+              "name": "root_goal_id",
+              "value": "={{ $json.root_goal_id }}"
+            },
+            {
+              "name": "engagement_id",
+              "value": "={{ $json.engagement_id }}"
+            },
+            {
+              "name": "spawn_type",
+              "value": "={{ $json.spawn_type || 'parallel' }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Extract Context",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.goals && Array.isArray($json.goals) && $json.goals.length > 0 ? 'has_goals' : 'no_goals' }}",
+              "operation": "equals",
+              "value2": "has_goals"
+            }
+          ]
+        }
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Has Goals to Spawn?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "goal_count",
+              "value": "={{ $json.goals.length }}"
+            },
+            {
+              "name": "spawned_count",
+              "value": 0
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "4d5e6f80-8f92-ab1e-2d3f-4b5c6d7e8f90",
+      "name": "Initialize Spawn Counter",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [550, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "current_goal",
+              "value": "={{ JSON.stringify($json.goals[$json.spawned_count]) }}"
+            },
+            {
+              "name": "current_index",
+              "value": "={{ $json.spawned_count }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Get Current Goal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [700, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "object": [
+            {
+              "name": "goal_data",
+              "value": "={{ JSON.parse($json.current_goal) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "Parse Current Goal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [850, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.goal_data.depth || 0 }}",
+              "operation": "less",
+              "value2": "={{ $json.goal_data.max_depth || $env.AEGIS_MAX_RECURSIVE_DEPTH || 5 }}"
+            }
+          ]
+        }
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Within Depth Limit?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_id",
+              "value": "={{ 'aegis-goal-' + Date.now() + '-' + $json.current_index + '-' + Math.random().toString(36).substr(2, 5) }}"
+            },
+            {
+              "name": "new_goal_state",
+              "value": "={\n  \"goal_id\": $json.goal_id,\n  \"parent_goal_id\": $json.parent_goal_id || $json.goal_data.parent_goal_id || null,\n  \"root_goal_id\": $json.root_goal_id,\n  \"engagement_id\": $json.engagement_id,\n  \"priority\": $json.goal_data.priority || 5,\n  \"depth\": ($json.goal_data.depth || 0) + 1,\n  \"max_depth\": $json.goal_data.max_depth || $env.AEGIS_MAX_RECURSIVE_DEPTH || 5,\n  \"created_at\": new Date().toISOString(),\n  \"objective\": $json.goal_data.objective,\n  \"scope\": $json.goal_data.scope || {},\n  \"resources\": $json.goal_data.resources || {},\n  \"state\": \"spawning\",\n  \"retry_count\": 0,\n  \"max_retries\": $json.goal_data.max_retries || 3,\n  \"cycles_completed\": 0,\n  \"actions_taken\": 0,\n  \"findings\": [],\n  \"subgoals\": $json.goal_data.subgoals || [],\n  \"dependencies\": $json.goal_data.dependencies || [],\n  \"dependencies_met\": false,\n  \"recursive_path\": $json.goal_data.recursive_path ? $json.goal_data.recursive_path + \" -> \" + $json.goal_id : $json.goal_id\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Create New Goal State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1150, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goal:{{ $json.goal_id }}:state",
+          "value": "{{ $json.new_goal_state }}"
+        }
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Store New Goal State",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1300, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:queue:{{ $json.engagement_id }}",
+          "command": "rpush",
+          "value": "{{ JSON.stringify($json.new_goal_state) }}"
+        }
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Queue New Goal",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1450, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "spawned_count",
+              "value": "={{ $json.spawned_count + 1 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bk2l3kf6-5kg9-hi8l-9k0m-123456789012",
+      "name": "Increment Spawn Counter",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1600, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-dispatcher",
+        "text": "{{ `🔄 Spawned goal ${$json.goal_id} (depth: ${$json.new_goal_state.depth}) from parent ${$json.parent_goal_id || 'root'}` }}",
+        "options": {}
+      },
+      "id": "cl3m4lg7-6lha-ij9m-0l1n-234567890123",
+      "name": "Notify Goal Spawned",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1750, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.spawned_count }}",
+              "operation": "less",
+              "value2": "={{ $json.goal_count }}"
+            }
+          ]
+        }
+      },
+      "id": "dm5n6mh8-7mib-jk9n-1o2p-3q4r5s6t7u8v",
+      "name": "More Goals to Spawn?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1900, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "new_goal_state",
+              "value": "={\n  \"goal_id\": $json.goal_id,\n  \"parent_goal_id\": $json.parent_goal_id || $json.goal_data.parent_goal_id || null,\n  \"root_goal_id\": $json.root_goal_id,\n  \"engagement_id\": $json.engagement_id,\n  \"priority\": $json.goal_data.priority || 5,\n  \"depth\": $json.goal_data.depth || 0,\n  \"max_depth\": $json.goal_data.max_depth || $env.AEGIS_MAX_RECURSIVE_DEPTH || 5,\n  \"created_at\": new Date().toISOString(),\n  \"objective\": $json.goal_data.objective,\n  \"scope\": $json.goal_data.scope || {},\n  \"resources\": $json.goal_data.resources || {},\n  \"state\": \"spawning\",\n  \"retry_count\": 0,\n  \"max_retries\": $json.goal_data.max_retries || 3,\n  \"cycles_completed\": 0,\n  \"actions_taken\": 0,\n  \"findings\": [],\n  \"subgoals\": $json.goal_data.subgoals || [],\n  \"dependencies\": $json.goal_data.dependencies || [],\n  \"dependencies_met\": false,\n  \"recursive_path\": $json.goal_data.recursive_path || $json.goal_id,\n  \"recursive_limit_exceeded\": true\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "en7o7ni9-8njc-kl0o-2p3q-4r5s6t7u8v9w",
+      "name": "Create Limit-Exceeded Goal",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": "1150:200:0"
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:queue:{{ $json.engagement_id }}",
+          "command": "rpush",
+          "value": "{{ JSON.stringify($json.new_goal_state) }}"
+        }
+      },
+      "id": "fp8p8oj0-9okd-mn1p-3q4s-5s6t7u8v9w0x",
+      "name": "Queue Limit-Exceeded Goal",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1300, 200]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-dispatcher",
+        "text": "{{ `⚠️ Recursive depth limit reached for goal from ${$json.parent_goal_id || 'root'}. Queued with limit_exceeded flag.` }}",
+        "options": {}
+      },
+      "id": "gq9q9pk1-aple-no2q-4r5t-6t7u8v9w0x1y",
+      "name": "Notify Limit Exceeded",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1450, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "spawned_count",
+              "value": "={{ $json.spawned_count + 1 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "hrararl2-bqmf-op3r-5s6u-7u8v9w0x1y2z",
+      "name": "Increment Counter for Limit",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1600, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "summary",
+              "value": "={\n  \"dispatcher_id\": $json.dispatcher_id || 'dispatcher-' + Date.now(),\n  \"engagement_id\": $json.engagement_id,\n  \"parent_goal_id\": $json.parent_goal_id,\n  \"spawn_type\": $json.spawn_type,\n  \"total_goals_requested\": $json.goal_count || 0,\n  \"total_goals_spawned\": $json.spawned_count || 0,\n  \"goals_depth_limited\": ($json.goal_count || 0) - ($json.spawned_count || 0),\n  \"completed_at\": new Date().toISOString(),\n  \"recursive_depth\": $json.goal_data && $json.goal_data.depth ? $json.goal_data.depth : 0\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "isbsbsm3-crpg-pq4s-6t7v-8v9w0x1y2z3a",
+      "name": "Create Dispatch Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2050, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:dispatcher:{{ $json.engagement_id }}:{{ $json.summary.dispatcher_id }}",
+          "value": "{{ JSON.stringify($json.summary) }}"
+        }
+      },
+      "id": "jtctctn4-dsqh-qr5t-7u8w-9w0x1y2z3a4b",
+      "name": "Store Dispatch Summary",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2200, 100]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Extract Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Context": {
+      "main": [
+        [
+          {
+            "node": "Has Goals to Spawn?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Goals to Spawn?": {
+      "main": [
+        [
+          {
+            "node": "Initialize Spawn Counter",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Dispatch Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Spawn Counter": {
+      "main": [
+        [
+          {
+            "node": "Get Current Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Current Goal": {
+      "main": [
+        [
+          {
+            "node": "Parse Current Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Current Goal": {
+      "main": [
+        [
+          {
+            "node": "Within Depth Limit?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Within Depth Limit?": {
+      "main": [
+        [
+          {
+            "node": "Create New Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Limit-Exceeded Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create New Goal State": {
+      "main": [
+        [
+          {
+            "node": "Store New Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store New Goal State": {
+      "main": [
+        [
+          {
+            "node": "Queue New Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue New Goal": {
+      "main": [
+        [
+          {
+            "node": "Increment Spawn Counter",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Spawn Counter": {
+      "main": [
+        [
+          {
+            "node": "Notify Goal Spawned",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Goal Spawned": {
+      "main": [
+        [
+          {
+            "node": "More Goals to Spawn?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "More Goals to Spawn?": {
+      "main": [
+        [
+          {
+            "node": "Get Current Goal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Create Dispatch Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Limit-Exceeded Goal": {
+      "main": [
+        [
+          {
+            "node": "Queue Limit-Exceeded Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Limit-Exceeded Goal": {
+      "main": [
+        [
+          {
+            "node": "Increment Counter for Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Counter for Limit": {
+      "main": [
+        [
+          {
+            "node": "Notify Limit Exceeded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Limit Exceeded": {
+      "main": [
+        [
+          {
+            "node": "More Goals to Spawn?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Dispatch Summary": {
+      "main": [
+        [
+          {
+            "node": "Store Dispatch Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  ],
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-recursive-dispatcher-v1"
+  }
+}

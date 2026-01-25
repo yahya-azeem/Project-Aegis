@@ -1,0 +1,16 @@
+{
+  "allowed_ips": ["172.21.0.3"],
+  "excluded_ips": [],
+  "allowed_ports": [],
+  "forbidden_ports": [],
+  "allowed_attack_types": [
+    "Scanning",
+    "Enumeration",
+    "Vulnerability Assessment",
+    "Exploitation",
+    "Post-Exploitation"
+  ],
+  "human_in_the_loop": {
+    "enabled": false
+  }
+}

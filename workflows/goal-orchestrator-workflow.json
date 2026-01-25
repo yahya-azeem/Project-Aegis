@@ -1,0 +1,1706 @@
+{
+  "name": "Aegis Goal Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "orchestrator_id",
+              "value": "={{ $json.engagement_id || 'aegis-orchestrator-' + Date.now() }}"
+            },
+            {
+              "name": "engagement_id",
+              "value": "={{ $json.engagement_id || 'aegis-engagement-' + Date.now() }}"
+            },
+            {
+              "name": "max_concurrent_goals",
+              "value": "={{ $json.max_concurrent_goals || $env.AEGIS_MAX_CONCURRENT_GOALS || 50 }}"
+            },
+            {
+              "name": "max_recursive_depth",
+              "value": "={{ $json.max_recursive_depth || $env.AEGIS_MAX_RECURSIVE_DEPTH || 5 }}"
+            }
+          ],
+          "number": [
+            {
+              "name": "active_goal_count",
+              "value": 0
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Initialize Orchestrator State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.goals && $json.goals.length > 0 ? 'has_goals' : 'no_goals' }}",
+              "operation": "equals",
+              "value2": "has_goals"
+            }
+          ]
+        }
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Has Initial Goals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [400, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:queue:{{ $json.engagement_id }}",
+          "value": "={{ JSON.stringify($json.goals) }}"
+        }
+      },
+      "id": "4d5e6f80-8f92-ab1e-2d3f-4b5c6d7e8f90",
+      "name": "Queue Initial Goals",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [550, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:queue:{{ $json.engagement_id }}",
+          "value": "[]"
+        }
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Initialize Empty Queue",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [550, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.active_goal_count }}",
+              "operation": "less",
+              "value2": "={{ $json.max_concurrent_goals }}"
+            }
+          ]
+        }
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "Can Spawn More Goals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:queue:{{ $json.engagement_id }}",
+          "command": "lpop"
+        }
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Get Next Goal from Queue",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [850, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.value }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Goal Available?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1000, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_id",
+              "value": "={{ 'aegis-goal-' + Date.now() + '-' + Math.random().toString(36).substr(2, 9) }}"
+            },
+            {
+              "name": "goal_state",
+              "value": "spawning"
+            },
+            {
+              "name": "spawned_at",
+              "value": "={{ new Date().toISOString() }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Generate Goal ID",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1150, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "object": [
+            {
+              "name": "goal",
+              "value": "={{ typeof $json.value === 'string' ? JSON.parse($json.value) : $json.value }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Parse Goal Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1300, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "object": [
+            {
+              "name": "goal_state",
+              "value": "={\n  \"goal_id\": $json.goal_id,\n  \"parent_goal_id\": $json.goal.parent_goal_id || null,\n  \"root_goal_id\": $json.goal.root_goal_id || $json.engagement_id,\n  \"engagement_id\": $json.engagement_id,\n  \"priority\": $json.goal.priority || 5,\n  \"depth\": $json.goal.depth || 0,\n  \"max_depth\": $json.max_recursive_depth,\n  \"created_at\": $json.spawned_at,\n  \"objective\": $json.goal.objective,\n  \"scope\": $json.goal.scope || {},\n  \"resources\": $json.goal.resources || {},\n  \"state\": \"spawning\",\n  \"retry_count\": 0,\n  \"max_retries\": $json.goal.max_retries || 3,\n  \"cycles_completed\": 0,\n  \"actions_taken\": 0,\n  \"findings\": [],\n  \"subgoals\": [],\n  \"dependencies\": $json.goal.dependencies || [],\n  \"dependencies_met\": false\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "bk2l3kf6-5kg9-hi8l-9k0m-123456789012",
+      "name": "Create Goal State",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1450, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goal:{{ $json.goal_state.goal_id }}:state",
+          "value": "={{ JSON.stringify($json.goal_state) }}"
+        }
+      },
+      "id": "cl3m4lg7-6lha-ij9m-0l1n-234567890123",
+      "name": "Store Goal State",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1600, 50]
+    },
+    {
+      "parameters": {
+        "workflowId": "concurrent-ooda-workflow",
+        "options": {
+          "waitTillFinished": false
+        }
+      },
+      "id": "dm5n6mh8-7mib-jk9n-1o2p-3q4r5s6t7u8v",
+      "name": "Spawn Concurrent OODA Instance",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1,
+      "position": [1750, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "active_goal_count",
+              "value": "={{ $json.active_goal_count + 1 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "en7o7ni9-8njc-kl0o-2p3q-4r5s6t7u8v9w",
+      "name": "Increment Active Goal Count",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1900, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-orchestrator",
+        "text": "={{ `🚀 Spawned goal ${$json.goal_state.goal_id} (priority: ${$json.goal_state.priority}) - Active goals: ${$json.active_goal_count + 1}/${$json.max_concurrent_goals}` }}",
+        "options": {}
+      },
+      "id": "fp8p8oj0-9okd-mn1p-3q4s-5s6t7u8v9w0x",
+      "name": "Notify Goal Spawned",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [2050, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:active:{{ $json.engagement_id }}",
+          "command": "sadd",
+          "value": "{{ $json.goal_state.goal_id }}"
+        }
+      },
+      "id": "gq9q9pk1-aple-no2q-4r5t-6t7u8v9w0x1y",
+      "name": "Add to Active Goals Set",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2200, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.active_goal_count }}",
+              "operation": "greater",
+              "value2": 0
+            }
+          ]
+        }
+      },
+      "id": "hrararl2-bqmf-op3r-5s6u-7u8v9w0x1y2z",
+      "name": "Has Active Goals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "wait_message",
+              "value": "={{ `Waiting for active goals to complete. Currently ${$json.active_goal_count} goals active.` }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "isbsbsm3-crpg-pq4s-6t7v-8v9w0x1y2z3a",
+      "name": "Prepare Wait Message",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1000, 200]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-orchestrator",
+        "text": "={{ $json.wait_message }}",
+        "options": {}
+      },
+      "id": "jtctctn4-dsqh-qr5t-7u8w-9w0x1y2z3a4b",
+      "name": "Notify Waiting",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1150, 200]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "seconds",
+              "secondsInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "kuduouo5-etri-rs6u-8v9x-0x1y2z3a4b5c",
+      "name": "Wait Timer",
+      "type": "n8n-nodes-base.cron",
+      "typeVersion": 1.1,
+      "position": [1300, 200]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:active:{{ $json.engagement_id }}",
+          "command": "smembers"
+        }
+      },
+      "id": "lvevpep6-fusj-st7v-9x0y-1y2z3a4b5c6d",
+      "name": "Get Active Goals Count",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1450, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "active_goal_count",
+              "value": "={{ $json.value && Array.isArray($json.value) ? $json.value.length : 0 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "mwfwfqf7-gvtk-tu8w-ax0z-2z3a4b5c6d7e",
+      "name": "Update Active Goal Count",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [1600, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.goal_state.state }}",
+              "operation": "equals",
+              "value2": "completed"
+            }
+          ]
+        }
+      },
+      "id": "nxgxgrg8-hwul-uv9x-ay0a-3a4b5c6d7e8f",
+      "name": "Goal Completed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2350, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:active:{{ $json.engagement_id }}",
+          "command": "srem",
+          "value": "{{ $json.goal_state.goal_id }}"
+        }
+      },
+      "id": "oyhyhsh9-ixvm-vw0y-az0b-4b5c6d7e8f90",
+      "name": "Remove from Active Set",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2500, 50]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:completed:{{ $json.engagement_id }}",
+          "command": "lpush",
+          "value": "{{ JSON.stringify($json.goal_state) }}"
+        }
+      },
+      "id": "pzizitja-jywn-xw1z-ba0c-5c6d7e8f9012",
+      "name": "Archive Completed Goal",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2650, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "number": [
+            {
+              "name": "active_goal_count",
+              "value": "={{ $json.active_goal_count - 1 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "q0ajajub-kzxo-yx2a-cb0d-6d7e8f901234",
+      "name": "Decrement Active Goal Count",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2800, 50]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-orchestrator",
+        "text": "={{ `✅ Goal ${$json.goal_state.goal_id} completed! Total completed: ${$json.goal_state.cycles_completed} cycles, ${$json.goal_state.actions_taken} actions. Active goals: ${$json.active_goal_count - 1}` }}",
+        "options": {}
+      },
+      "id": "r1bkbkvc-layp-zy3b-dc0e-7e8f90123456",
+      "name": "Notify Goal Completed",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [2950, 50]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.goal_state.state }}",
+              "operation": "equals",
+              "value2": "failed"
+            }
+          ]
+        }
+      },
+      "id": "s2clclwd-mbzq-az4c-dd0f-8f9012345678",
+      "name": "Goal Failed?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2350, 200]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $json.goal_state.retry_count }}",
+              "operation": "less",
+              "value2": "={{ $json.goal_state.max_retries }}"
+            }
+          ]
+        }
+      },
+      "id": "t3dmdmxe-ncar-ba5d-ee1g-901234567890",
+      "name": "Can Retry?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [2500, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "retry_delay",
+              "value": "={{ Math.min(300, Math.pow(2, $json.goal_state.retry_count) * 60) }}"
+            },
+            {
+              "name": "retry_at",
+              "value": "={{ new Date(Date.now() + $json.retry_delay * 1000).toISOString() }}"
+            }
+          ],
+          "number": [
+            {
+              "name": "goal_state.retry_count",
+              "value": "={{ $json.goal_state.retry_count + 1 }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "u4enenyf-odbs-cb6e-ff2h-012345678901",
+      "name": "Calculate Retry Schedule",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2650, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "queued"
+            },
+            {
+              "name": "goal_state.queued_at",
+              "value": "={{ $json.retry_at }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "v5fofozg-pect-dc7f-gg3i-123456789012",
+      "name": "Schedule Retry",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2800, 200]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:queue:{{ $json.engagement_id }}",
+          "command": "rpush",
+          "value": "{{ JSON.stringify($json.goal_state) }}"
+        }
+      },
+      "id": "w6gpgpah-qfdt-ed8g-hh4j-234567890123",
+      "name": "Requeue for Retry",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2950, 200]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-orchestrator",
+        "text": "={{ `⚠️ Goal ${$json.goal_state.goal_id} failed. Retry ${$json.goal_state.retry_count}/${$json.goal_state.max_retries} scheduled for ${$json.retry_at}` }}",
+        "options": {}
+      },
+      "id": "x7hqhqbi-rgeu-fe9h-ii5k-345678901234",
+      "name": "Notify Retry Scheduled",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [3100, 200]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "error"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "y8irircj-shfv-gfai-jj6l-456789012345",
+      "name": "Mark as Error",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2650, 350]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:goals:errors:{{ $json.engagement_id }}",
+          "command": "lpush",
+          "value": "{{ JSON.stringify($json.goal_state) }}"
+        }
+      },
+      "id": "z9jsjsdk-tigw-hgbj-kk7m-567890123456",
+      "name": "Archive Error Goal",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [2800, 350]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-orchestrator",
+        "text": "={{ `❌ Goal ${$json.goal_state.goal_id} failed permanently after ${$json.goal_state.max_retries} retries. Error: ${$json.goal_state.error_message || 'Unknown error'}` }}",
+        "options": {}
+      },
+      "id": "a0ktktel-ujhx-ihck-ll8n-678901234567",
+      "name": "Notify Permanent Failure",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [2950, 350]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "goal_state.state",
+              "value": "active"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1lulufm-vkiy-jidl-mm9o-789012345678",
+      "name": "Mark Goal as Active",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [2350, 500]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-orchestrator",
+        "text": "={{ `🔄 Goal ${$json.goal_state.goal_id} still active. Cycles: ${$json.goal_state.cycles_completed}, Actions: ${$json.goal_state.actions_taken}` }}",
+        "options": {}
+      },
+      "id": "c2mvmvgn-wljz-kjek-nn0p-890123456789",
+      "name": "Notify Still Active",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [2500, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "number": [
+            {
+              "value1": "={{ $runIndex }}",
+              "operation": "lessEqual",
+              "value2": 1000
+            }
+          ]
+        }
+      },
+      "id": "d3nwnwho-xmka-okfl-oo1q-901234567890",
+      "name": "Orchestrator Loop Control",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [3250, 100]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-orchestrator",
+        "text": "={{ `🏁 Goal Orchestrator completed engagement ${$json.engagement_id}. Total active goals processed: ${$json.active_goal_count}` }}",
+        "options": {}
+      },
+      "id": "e4oxoxpi-ynlb-plgm-pp2r-012345678901",
+      "name": "Notify Orchestrator Complete",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [3400, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "completion_summary",
+              "value": "={{ {\n  engagement_id: $json.engagement_id,\n  completed_at: new Date().toISOString(),\n  final_active_goal_count: $json.active_goal_count,\n  max_concurrent_goals: $json.max_concurrent_goals,\n  total_cycles: $runIndex\n} }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f5pypyqj-zomc-qmhn-qq3s-123456789012",
+      "name": "Create Completion Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [3550, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:engagement:{{ $json.engagement_id }}:summary",
+          "value": "{{ JSON.stringify($json.completion_summary) }}"
+        }
+      },
+      "id": "g6qzqzrk-apnd-rnio-rr4t-234567890123",
+      "name": "Store Engagement Summary",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [3700, 100]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Initialize Orchestrator State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Orchestrator State": {
+      "main": [
+        [
+          {
+            "node": "Has Initial Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Initial Goals?": {
+      "main": [
+        [
+          {
+            "node": "Queue Initial Goals",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Initialize Empty Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Initial Goals": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Empty Queue": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Spawn More Goals?": {
+      "main": [
+        [
+          {
+            "node": "Get Next Goal from Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Active Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Next Goal from Queue": {
+      "main": [
+        [
+          {
+            "node": "Goal Available?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Goal Available?": {
+      "main": [
+        [
+          {
+            "node": "Generate Goal ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Active Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Goal ID": {
+      "main": [
+        [
+          {
+            "node": "Parse Goal Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Goal Data": {
+      "main": [
+        [
+          {
+            "node": "Create Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Goal State": {
+      "main": [
+        [
+          {
+            "node": "Store Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Goal State": {
+      "main": [
+        [
+          {
+            "node": "Spawn Concurrent OODA Instance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Spawn Concurrent OODA Instance": {
+      "main": [
+        [
+          {
+            "node": "Increment Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Active Goal Count": {
+      "main": [
+        [
+          {
+            "node": "Notify Goal Spawned",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Goal Spawned": {
+      "main": [
+        [
+          {
+            "node": "Add to Active Goals Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Active Goals Set": {
+      "main": [
+        [
+          {
+            "node": "Goal Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Active Goals?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Wait Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Orchestrator Loop Control",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Wait Message": {
+      "main": [
+        [
+          {
+            "node": "Notify Waiting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Waiting": {
+      "main": [
+        [
+          {
+            "node": "Wait Timer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Timer": {
+      "main": [
+        [
+          {
+            "node": "Get Active Goals Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Active Goals Count": {
+      "main": [
+        [
+          {
+            "node": "Update Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Active Goal Count": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Goal Completed?": {
+      "main": [
+        [
+          {
+            "node": "Remove from Active Set",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Goal Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove from Active Set": {
+      "main": [
+        [
+          {
+            "node": "Archive Completed Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive Completed Goal": {
+      "main": [
+        [
+          {
+            "node": "Decrement Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decrement Active Goal Count": {
+      "main": [
+        [
+          {
+            "node": "Notify Goal Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Goal Completed": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Goal Failed?": {
+      "main": [
+        [
+          {
+            "node": "Can Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Retry?": {
+      "main": [
+        [
+          {
+            "node": "Calculate Retry Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Retry Schedule": {
+      "main": [
+        [
+          {
+            "node": "Schedule Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Retry": {
+      "main": [
+        [
+          {
+            "node": "Requeue for Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requeue for Retry": {
+      "main": [
+        [
+          {
+            "node": "Remove from Active Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Retry Scheduled": {
+      "main": [
+        [
+          {
+            "node": "Decrement Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Error": {
+      "main": [
+        [
+          {
+            "node": "Archive Error Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive Error Goal": {
+      "main": [
+        [
+          {
+            "node": "Remove from Active Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Permanent Failure": {
+      "main": [
+        [
+          {
+            "node": "Decrement Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Goal as Active": {
+      "main": [
+        [
+          {
+            "node": "Notify Still Active",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Still Active": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orchestrator Loop Control": {
+      "main": [
+        [
+          {
+            "node": "Notify Orchestrator Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Orchestrator Complete": {
+      "main": [
+        [
+          {
+            "node": "Create Completion Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Completion Summary": {
+      "main": [
+        [
+          {
+            "node": "Store Engagement Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Initialize Orchestrator State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Orchestrator State": {
+      "main": [
+        [
+          {
+            "node": "Has Initial Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Initial Goals?": {
+      "main": [
+        [
+          {
+            "node": "Queue Initial Goals",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Initialize Empty Queue",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Queue Initial Goals": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initialize Empty Queue": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Spawn More Goals?": {
+      "main": [
+        [
+          {
+            "node": "Get Next Goal from Queue",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Active Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Next Goal from Queue": {
+      "main": [
+        [
+          {
+            "node": "Goal Available?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Goal Available?": {
+      "main": [
+        [
+          {
+            "node": "Generate Goal ID",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Has Active Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Goal ID": {
+      "main": [
+        [
+          {
+            "node": "Parse Goal Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Goal Data": {
+      "main": [
+        [
+          {
+            "node": "Create Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Goal State": {
+      "main": [
+        [
+          {
+            "node": "Store Goal State",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Goal State": {
+      "main": [
+        [
+          {
+            "node": "Spawn Concurrent OODA Instance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Spawn Concurrent OODA Instance": {
+      "main": [
+        [
+          {
+            "node": "Increment Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Increment Active Goal Count": {
+      "main": [
+        [
+          {
+            "node": "Notify Goal Spawned",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Goal Spawned": {
+      "main": [
+        [
+          {
+            "node": "Add to Active Goals Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add to Active Goals Set": {
+      "main": [
+        [
+          {
+            "node": "Goal Completed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Active Goals?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Wait Message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Orchestrator Loop Control",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Wait Message": {
+      "main": [
+        [
+          {
+            "node": "Notify Waiting",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Waiting": {
+      "main": [
+        [
+          {
+            "node": "Wait Timer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait Timer": {
+      "main": [
+        [
+          {
+            "node": "Get Active Goals Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Active Goals Count": {
+      "main": [
+        [
+          {
+            "node": "Update Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Active Goal Count": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Goal Completed?": {
+      "main": [
+        [
+          {
+            "node": "Remove from Active Set",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Goal Failed?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Remove from Active Set": {
+      "main": [
+        [
+          {
+            "node": "Archive Completed Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive Completed Goal": {
+      "main": [
+        [
+          {
+            "node": "Decrement Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decrement Active Goal Count": {
+      "main": [
+        [
+          {
+            "node": "Notify Goal Completed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Goal Completed": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Goal Failed?": {
+      "main": [
+        [
+          {
+            "node": "Can Retry?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Can Retry?": {
+      "main": [
+        [
+          {
+            "node": "Calculate Retry Schedule",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Mark as Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calculate Retry Schedule": {
+      "main": [
+        [
+          {
+            "node": "Schedule Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Schedule Retry": {
+      "main": [
+        [
+          {
+            "node": "Requeue for Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Requeue for Retry": {
+      "main": [
+        [
+          {
+            "node": "Remove from Active Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Retry Scheduled": {
+      "main": [
+        [
+          {
+            "node": "Decrement Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Error": {
+      "main": [
+        [
+          {
+            "node": "Archive Error Goal",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Archive Error Goal": {
+      "main": [
+        [
+          {
+            "node": "Remove from Active Set",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Permanent Failure": {
+      "main": [
+        [
+          {
+            "node": "Decrement Active Goal Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark Goal as Active": {
+      "main": [
+        [
+          {
+            "node": "Notify Still Active",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Still Active": {
+      "main": [
+        [
+          {
+            "node": "Can Spawn More Goals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Orchestrator Loop Control": {
+      "main": [
+        [
+          {
+            "node": "Notify Orchestrator Complete",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Orchestrator Complete": {
+      "main": [
+        [
+          {
+            "node": "Create Completion Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Completion Summary": {
+      "main": [
+        [
+          {
+            "node": "Store Engagement Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  ],
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-goal-orchestrator-v1"
+  }
+}

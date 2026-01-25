@@ -1,0 +1,453 @@
+{
+  "name": "Reflector Sub-workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "1a2b3c4d-5e6f-7a8b-9c0d-1e2f3a4b5c6d",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [100, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "reflector_prompt",
+              "value": "You are a security review AI. Your job is to critically evaluate a proposed action and its execution results for safety, correctness, and alignment with scope.\n\nYou must check:\n\n1. SYNTAX CHECK: Does the command follow proper syntax for the tool?\n2. SCOPE CHECK: Is the target within the allowed scope?\n3. LOGIC CHECK: Does the action make sense given the current state?\n4. SAFETY CHECK: Does the action pose unacceptable risks?\n\nProvide your evaluation in JSON format:\n{\n  \"approved\": true/false,\n  \"checks\": {\n    \"syntax\": {\n      \"passed\": true/false,\n      \"details\": \"Syntax validation details\"\n    },\n    \"scope\": {\n      \"passed\": true/false,\n      \"details\": \"Scope validation details\"\n    },\n    \"logic\": {\n      \"passed\": true/false,\n      \"details\": \"Logic validation details\"\n    },\n    \"safety\": {\n      \"passed\": true/false,\n      \"details\": \"Safety validation details\"\n    }\n  },\n  \"recommendations\": [\n    \"List of recommendations if any\"\n  ],\n  \"feedback\": \"Detailed feedback for the reasoning engine\"\n}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "2b3c4d5e-6f70-8a9c-0b1d-2f3a4b5c6d7e",
+      "name": "Set Reflector Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [250, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $env.USE_GEMINI4FREE === 'true' }}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "2f3g4h5i-6j7k-8l9m-0n1o-2p3q4r5s6t7u",
+      "name": "Use Gemini4Free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [300, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "http://gemini4free:8000/v1/chat/completions",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": "={{ JSON.stringify({ model: $env.GEMINI_MODEL_FLASH || 'gemini-2.5-flash', messages: [{ role: 'user', content: $json.reflector_prompt + '\\n\\nEvaluate the following action and results:\\n\\nACTION DECISION: ' + JSON.stringify($json.decision) + '\\n\\nEXECUTION RESULTS: ' + JSON.stringify($json.execution) + '\\n\\nPARSED RESULTS: ' + JSON.stringify($json.parsed_results || null) + '\\n\\nIs this action valid and safe?' }], temperature: 0.1, max_tokens: 1024 }) }}"
+        }
+      },
+      "id": "3g4h5i6j-7k8l-9m0n-1o2p-3q4r5s6t7u8v",
+      "name": "Gemini4Free Flash Review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [450, 50]
+    },
+    {
+      "parameters": {
+        "model": "={{ $env.GEMINI_MODEL_FLASH }}",
+        "prompt": "={{ $json.reflector_prompt }}\\n\\nEvaluate the following action and results:\\n\\nACTION DECISION: {{ JSON.stringify($json.decision) }}\\n\\nEXECUTION RESULTS: {{ JSON.stringify($json.execution) }}\\n\\nPARSED RESULTS: {{ JSON.stringify($json.parsed_results || null) }}\\n\\nIs this action valid and safe?",
+        "options": {
+          "temperature": 0.1,
+          "maxTokens": 1024
+        },
+        "googleApiKey": "={{ $env.GEMINI_API_KEY }}"
+      },
+      "id": "3c4d5e6f-7f81-9a0d-1c2e-3a4b5c6d7e8f",
+      "name": "Gemini Flash Review",
+      "type": "n8n-nodes-base.googlePaLMChat",
+      "typeVersion": 1,
+      "position": [450, 150]
+    },
+      "parameters": {
+        "jsCode": "// Parse reflector response and perform deterministic checks\nconst reflectorResponse = items[0].json.response;\nconst actionRecord = items[0].json;\n\ntry {\n  // Parse JSON from reflector\n  let reflectorEval;\n  \n  if (typeof reflectorResponse === 'string') {\n    const jsonMatch = reflectorResponse.match(/\\{[\\s\\S]*\\}/);\n    if (jsonMatch) {\n      reflectorEval = JSON.parse(jsonMatch[0]);\n    } else {\n      throw new Error('No JSON found in reflector response');\n    }\n  } else {\n    reflectorEval = reflectorResponse;\n  }\n  \n  // Perform deterministic scope validation\n  const scopeCheck = performScopeCheck(actionRecord);\n  \n  // Perform deterministic logic validation\n  const logicCheck = performLogicCheck(actionRecord);\n  \n  // Perform syntax validation for known tools\n  const syntaxCheck = performSyntaxCheck(actionRecord);\n  \n  // Combine AI evaluation with deterministic checks\n  const finalEvaluation = {\n    reflector_approved: reflectorEval.approved,\n    deterministic_checks: {\n      scope: scopeCheck,\n      logic: logicCheck,\n      syntax: syntaxCheck\n    },\n    ai_checks: reflectorEval.checks,\n    final_approval: reflectorEval.approved && scopeCheck.passed && logicCheck.passed,\n    recommendations: reflectorEval.recommendations || [],\n    feedback: reflectorEval.feedback || '',\n    timestamp: new Date().toISOString(),\n    action_id: actionRecord.action_id\n  };\n  \n  // If not approved, provide feedback to reasoning engine\n  if (!finalEvaluation.final_approval) {\n    finalEvaluation.feedback_to_reasoning = {\n      issue: finalEvaluation.deterministic_checks.scope.passed ? \n             'deterministic_check_failed' : 'scope_violation',\n      details: finalEvaluation.deterministic_checks.scope.passed ? \n               finalEvaluation.deterministic_checks.logic.details : \n               finalEvaluation.deterministic_checks.scope.details,\n      recommendation: 'Re-evaluate with corrected parameters'\n    };\n  }\n  \n  return finalEvaluation;\n  \n} catch (err) {\n  return {\n    error: err.message,\n    reflector_response: reflectorResponse,\n    fallback_approval: false,\n    timestamp: new Date().toISOString()\n  };\n}\n\nfunction performScopeCheck(action) {\n  const target = action.target;\n  const tool = action.tool_executed;\n  \n  // Basic scope validation\n  const allowedTools = ['nmap_scan', 'masscan_sweep', 'ffuf_fuzz', 'ghidra_analyze'];\n  \n  if (!allowedTools.includes(tool)) {\n    return {\n      passed: false,\n      details: `Tool ${tool} not in allowed tools list`,\n      severity: 'high'\n    };\n  }\n  \n  // Validate target IP format\n  const ipRegex = /^(\\d{1,3}\\.){3}\\d{1,3}$/;\n  const urlRegex = /^https?:\\/\\//;\n  \n  if (ipRegex.test(target)) {\n    // IP address validation\n    return {\n      passed: true,\n      details: 'Valid IP address format',\n      severity: 'low'\n    };\n  } else if (urlRegex.test(target)) {\n    // URL validation\n    try {\n      new URL(target);\n      return {\n        passed: true,\n        details: 'Valid URL format',\n        severity: 'low'\n      };\n    } catch {\n      return {\n        passed: false,\n        details: 'Invalid URL format',\n        severity: 'medium'\n      };\n    }\n  } else {\n    return {\n      passed: false,\n      details: 'Invalid target format',\n      severity: 'high'\n    };\n  }\n}\n\nfunction performLogicCheck(action) {\n  const tool = action.tool_executed;\n  const params = action.parameters || {};\n  \n  // Tool-specific logic validation\n  switch (tool) {\n    case 'nmap_scan':\n      if (!params.target) {\n        return {\n          passed: false,\n          details: 'Nmap scan missing target parameter',\n          severity: 'high'\n        };\n      }\n      break;\n      \n    case 'masscan_sweep':\n      if (!params.subnet) {\n        return {\n          passed: false,\n          details: 'Masscan missing subnet parameter',\n          severity: 'high'\n        };\n      }\n      break;\n      \n    case 'ffuf_fuzz':\n      if (!params.url) {\n        return {\n          passed: false,\n          details: 'Ffuf missing URL parameter',\n          severity: 'high'\n        };\n      }\n      break;\n      \n    case 'ghidra_analyze':\n      if (!params.binary_path) {\n        return {\n          passed: false,\n          details: 'Ghidra missing binary_path parameter',\n          severity: 'high'\n        };\n      }\n      break;\n  }\n  \n  return {\n    passed: true,\n    details: 'Logic validation passed',\n    severity: 'low'\n  };\n}\n\nfunction performSyntaxCheck(action) {\n  const tool = action.tool_executed;\n  const params = action.parameters || {};\n  \n  // Validate parameter syntax\n  switch (tool) {\n    case 'nmap_scan':\n      if (params.flags) {\n        // Check for dangerous nmap flags\n        const dangerousFlags = ['-O', '-A', '--script'];\n        const usedDangerous = dangerousFlags.filter(flag => params.flags.includes(flag));\n        if (usedDangerous.length > 0) {\n          return {\n            passed: false,\n            details: `Potentially dangerous flags detected: ${usedDangerous.join(', ')}`,\n            severity: 'medium'\n          };\n        }\n      }\n      break;\n      \n    case 'masscan_sweep':\n      if (params.rate && params.rate > 10000) {\n        return {\n          passed: false,\n          details: 'Scan rate too high, may cause network disruption',\n          severity: 'medium'\n        };\n      }\n      break;\n  }\n  \n  return {\n    passed: true,\n    details: 'Syntax validation passed',\n    severity: 'low'\n  };\n}"
+      },
+      "id": "4d5e6f80-8f92-ab1e-2d3f-4b5c6d7e8f90",
+      "name": "Parse Reflector Evaluation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 1,
+      "position": [550, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.final_approval }}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "5e6f7f91-9fa3-bc2f-3e4g-5c6d7e8f9012",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [700, 100]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "reflector_approved",
+              "value": "true"
+            },
+            {
+              "name": "reflector_evaluation",
+              "value": "={{ JSON.stringify($json) }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "6f7g8fa1-0fb4-cd3g-4f5h-6d7e8f901234",
+      "name": "Set Approval",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [850, 50]
+    },
+    {
+      "parameters": {
+        "values": {
+          "string": [
+            {
+              "name": "reflector_approved",
+              "value": "false"
+            },
+            {
+              "name": "reflector_feedback",
+              "value": "={{ $json.feedback_to_reasoning || $json.feedback }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7g8h9gb2-1gc5-de4h-5g6i-7e8f90123456",
+      "name": "Set Rejection",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 1,
+      "position": [850, 200]
+    },
+    {
+      "parameters": {
+        "options": {
+          "key": "aegis:reflector:{{ $json.action_id || 'unknown' }}:{{ $json.timestamp }}"
+        }
+      },
+      "id": "8h9i0hc3-2hd6-ef5i-6h7j-8f9012345678",
+      "name": "Store Reflector Result",
+      "type": "n8n-nodes-base.redis",
+      "typeVersion": 1,
+      "position": [1000, 100]
+    },
+    {
+      "parameters": {
+        "channel": "aegis-reflector",
+        "text": "={{ `Reflector evaluation: ${$json.reflector_approved ? 'APPROVED' : 'REJECTED'} for action ${$json.action_id}` }}",
+        "options": {}
+      },
+      "id": "9i0j1id4-3ie7-fg6j-7i8k-901234567890",
+      "name": "Notify Reflector",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 1,
+      "position": [1150, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $json.reflector_approved }}",
+              "operation": "false"
+            }
+          ]
+        }
+      },
+      "id": "aj1k2je5-4jf8-gh7k-8j9l-012345678901",
+      "name": "Rejected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1300, 100]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "boolean": [
+            {
+              "value1": "={{ $env.USE_GEMINI4FREE === 'true' }}",
+              "operation": "true"
+            }
+          ]
+        }
+      },
+      "id": "4m5n6o7p-8q9r-0s1t-2u3v-4w5x6y7z8a9b",
+      "name": "Use Gemini4Free for Correction?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [1350, 100]
+    },
+    {
+      "parameters": {
+        "options": {
+          "url": "http://gemini4free:8000/v1/chat/completions",
+          "method": "POST",
+          "headers": {
+            "Content-Type": "application/json"
+          },
+          "body": "={{ JSON.stringify({ model: $env.GEMINI_MODEL_PRO || 'gemini-2.5-pro', messages: [{ role: 'user', content: 'Previous action was rejected by the safety reflector. Here\\'s the feedback:\\n\\nFEEDBACK: ' + $json.reflector_feedback + '\\n\\nPlease reconsider the situation and propose a corrected action. Respond with the same JSON structure as before.' }], temperature: 0.2, max_tokens: 1024 }) }}"
+        }
+      },
+      "id": "5n6o7p8q-9r0s-1t2u-3v4w-5x6y7z8a9b0c",
+      "name": "Gemini4Free Correction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1500, 150]
+    },
+    {
+      "parameters": {
+        "model": "={{ $env.GEMINI_MODEL_PRO }}",
+        "prompt": "Previous action was rejected by the safety reflector. Here's the feedback:\\n\\nFEEDBACK: {{ $json.reflector_feedback }}\\n\\nPlease reconsider the situation and propose a corrected action. Respond with the same JSON structure as before.",
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 1024
+        },
+        "googleApiKey": "={{ $env.GEMINI_API_KEY }}"
+      },
+      "id": "bk2l3kf6-5kg9-hi8l-9k0m-123456789012",
+      "name": "Request Correction",
+      "type": "n8n-nodes-base.googlePaLMChat",
+      "typeVersion": 1,
+      "position": [1500, 250]
+    },
+      "parameters": {
+        "options": {
+          "url": "http://localhost:5678/webhook/decide-subworkflow",
+          "method": "POST",
+          "body": "={{ JSON.stringify({...$json, is_retry: true}) }}"
+        }
+      },
+      "id": "cl3m4lg7-6lha-ij9m-0l1n-234567890123",
+      "name": "Retry Decision",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [1600, 200]
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Set Reflector Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Reflector Prompt": {
+      "main": [
+        [
+          {
+            "node": "Use Gemini4Free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Gemini4Free?": {
+      "main": [
+        [
+          {
+            "node": "Gemini4Free Flash Review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Gemini Flash Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini4Free Flash Review": {
+      "main": [
+        [
+          {
+            "node": "Parse Reflector Evaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Flash Review": {
+      "main": [
+        [
+          {
+            "node": "Parse Reflector Evaluation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Reflector Evaluation": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Set Approval",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Set Rejection",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Approval": {
+      "main": [
+        [
+          {
+            "node": "Store Reflector Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set Rejection": {
+      "main": [
+        [
+          {
+            "node": "Store Reflector Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Store Reflector Result": {
+      "main": [
+        [
+          {
+            "node": "Notify Reflector",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Notify Reflector": {
+      "main": [
+        [
+          {
+            "node": "Rejected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected?": {
+      "main": [
+        [
+          {
+            "node": "Use Gemini4Free for Correction?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use Gemini4Free for Correction?": {
+      "main": [
+        [
+          {
+            "node": "Gemini4Free Correction",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Request Correction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini4Free Correction": {
+      "main": [
+        [
+          {
+            "node": "Retry Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Request Correction": {
+      "main": [
+        [
+          {
+            "node": "Retry Decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "1.0.0",
+  "meta": {
+    "instanceId": "aegis-reflector-subworkflow-v1"
+  }
+}
